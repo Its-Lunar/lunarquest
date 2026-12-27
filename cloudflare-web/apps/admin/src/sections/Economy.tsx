@@ -165,7 +165,14 @@ export default function Economy() {
                   {(economy.data?.topOrbUsers ?? []).map((u) => (
                     <tr key={u.id} className="hover:bg-white/[0.03]">
                       <td className="px-4 py-2.5">
-                        <div className="text-ink">{u.deviceLabel}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-sans text-[12.5px] font-semibold text-ink">{u.deviceName || u.deviceLabel}</span>
+                          {u.deviceCode && (
+                            <span className="rounded border border-ion/30 bg-ion/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ion">
+                              {u.deviceCode}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[10px] text-faint">{shortDate(u.lastActiveAt)}</div>
                       </td>
                       <td className="px-3 py-2.5 text-mute">{u.platform} · {u.clientVersion}</td>

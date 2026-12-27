@@ -54,12 +54,52 @@ const BAN_ACTIVE_JOIN = `(SELECT b.mode FROM bans b
 /* Row shaping                                                         */
 /* ------------------------------------------------------------------ */
 
+const DEVICE_ADJECTIVES = [
+  "Amber", "Arctic", "Ash", "Azure", "Birch", "Cobalt", "Copper", "Coral",
+  "Crimson", "Dawn", "Dusk", "Ember", "Flint", "Frost", "Gilded", "Granite",
+  "Harbor", "Indigo", "Iron", "Ivory", "Jade", "Juniper", "Kestrel", "Lunar",
+  "Marble", "Mint", "Moss", "Nova", "Onyx", "Opal", "Pine", "Quartz",
+  "Raven", "Ridge", "Sable", "Sage", "Silver", "Slate", "Solar", "Steel",
+  "Storm", "Tidal", "Topaz", "Umber", "Vale", "Velvet", "Vesper", "Zephyr",
+];
+const DEVICE_NOUNS = [
+  "Badger", "Bear", "Bison", "Condor", "Crane", "Crow", "Drake", "Eagle",
+  "Falcon", "Finch", "Fox", "Gale", "Hawk", "Heron", "Jackal", "Kite",
+  "Lark", "Leopard", "Lynx", "Marten", "Mink", "Osprey", "Otter", "Owl",
+  "Panther", "Pike", "Puma", "Quail", "Robin", "Rook", "Seal", "Shrike",
+  "Sparrow", "Stag", "Stoat", "Swift", "Tern", "Tiger", "Viper", "Wolf",
+  "Wren", "Yeti", "Comet", "Drift", "Forge", "Peak", "Pulse", "Spark",
+];
+
+function deviceIdentity(deviceHash, memberId = "") {
+  const seed = String(deviceHash || memberId || "").toLowerCase();
+  if (!seed) return { deviceName: "Unknown-Device", deviceCode: "LQ-0000" };
+  let h1 = 2166136261;
+  let h2 = 16777619;
+  for (let i = 0; i < seed.length; i += 1) {
+    const ch = seed.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ (ch + i), 2246822519) >>> 0;
+  }
+  const adj = DEVICE_ADJECTIVES[h1 % DEVICE_ADJECTIVES.length];
+  const noun = DEVICE_NOUNS[h2 % DEVICE_NOUNS.length];
+  const cleanHex = String(deviceHash || "").replace(/[^a-fA-F0-9]/g, "").toUpperCase();
+  const shortCode = cleanHex.length >= 4 ? cleanHex.slice(0, 4) : String(memberId || "0000").replace(/[^a-zA-Z0-9]/g, "").slice(-4).toUpperCase().padStart(4, "0");
+  return {
+    deviceName: `${adj}-${noun}`,
+    deviceCode: `LQ-${shortCode}`,
+  };
+}
+
 function memberRow(row) {
-  // Usernames/handles are retired. The admin surface only exposes an opaque device label and
-  // anonymized platform/version/quest health fields.
+  // Usernames/handles are retired. The admin surface only exposes an opaque deterministic device
+  // name + short code and anonymized platform/version/quest health fields.
   const deviceHash = String(row.device_hash || "");
+  const { deviceName, deviceCode } = deviceIdentity(deviceHash, row.id);
   return {
     id: row.id,
+    deviceName,
+    deviceCode,
     deviceLabel: deviceHash ? `device-${deviceHash.slice(0, 8)}` : "anonymous-device",
     platform: row.platform,
     clientVersion: row.client_version,
@@ -582,9 +622,13 @@ export async function handleAdminApi(ctx) {
         success: true,
         days,
         degraded,
-        topOrbUsers: topOrbRows.map((r) => ({
-          id: r.id,
-          deviceLabel: r.device_hash ? `device-${String(r.device_hash).slice(0, 8)}` : "anonymous-device",
+        topOrbUsers: topOrbRows.map((r) => {
+          const { deviceName, deviceCode } = deviceIdentity(r.device_hash, r.id);
+          return {
+            id: r.id,
+            deviceName,
+            deviceCode,
+            deviceLabel: r.device_hash ? `device-${String(r.device_hash).slice(0, 8)}` : "anonymous-device",
           platform: r.platform || "Desktop",
           clientVersion: r.client_version || "unknown",
           totalOrbs: Number(r.total_orbs || 0),
@@ -592,7 +636,8 @@ export async function handleAdminApi(ctx) {
           totalMinutes: Number(r.total_minutes || 0),
           favoriteGame: r.favorite_game || "General Quests",
           lastActiveAt: r.last_active_at || "",
-        })),
+          };
+        }),
         topGames: topGameRows.map((r) => ({
           gameId: r.game_id || "0",
           gameName: r.game_name || "Unknown",
@@ -1179,9 +1224,10 @@ export async function handleAdminApi(ctx) {
     const where = [];
     const binds = [];
     if (q) {
-      // Search is limited to opaque identifiers. Handle/username search is retired.
+      // Search is limited to opaque identifiers: member id, device_hash prefix, or LQ-XXXX code.
+      const normalized = q.toUpperCase().startsWith("LQ-") ? q.slice(3).toLowerCase() : q;
       where.push("(m.id LIKE ? OR m.device_hash LIKE ?)");
-      binds.push(`${q}%`, `${q}%`);
+      binds.push(`${q}%`, `${normalized}%`);
     }
     if (os === "macos" || os === "windows" || os === "linux") {
       where.push("LOWER(m.platform) LIKE ?");
@@ -1527,7 +1573,8 @@ export async function handleAdminApi(ctx) {
   if (path === "admin/bans" && method === "GET") {
     await expireBans(db);
     const result = await db.prepare("SELECT * FROM bans ORDER BY active DESC, created_at DESC LIMIT 500").all();
-    return jsonResponse({ success: true, bans: result.results || [] }, 200, origin);
+    const bans = (result.results || []).map((b) => ({ ...b, ...deviceIdentity(b.device_hash, b.member_id) }));
+    return jsonResponse({ success: true, bans }, 200, origin);
   }
 
   if (path === "admin/bans" && method === "POST") {
@@ -1542,8 +1589,30 @@ export async function handleAdminApi(ctx) {
     let deviceHash = cleanText(body?.deviceHash, 64);
     let networkHash = cleanText(body?.networkHash, 64);
     let memberId = cleanText(body?.userId, 64);
-    // Hashes are always lowercase SHA-256 hex; reject anything else before it reaches D1.
-    if ((deviceHash && !/^[a-f0-9]{64}$/.test(deviceHash)) || (networkHash && !/^[a-f0-9]{64}$/.test(networkHash))) {
+    // Allow short LQ-XXXX device codes or hash prefixes by resolving to the matching member.
+    if (deviceHash && !/^[a-f0-9]{64}$/.test(deviceHash)) {
+      const codePrefix = deviceHash.toUpperCase().startsWith("LQ-")
+        ? deviceHash.slice(3).toLowerCase()
+        : deviceHash.toLowerCase();
+      if (/^[a-f0-9]{4,63}$/.test(codePrefix)) {
+        const matched = await db
+          .prepare("SELECT id, device_hash FROM members WHERE device_hash LIKE ? LIMIT 2")
+          .bind(`${codePrefix}%`)
+          .all();
+        const rows = matched.results || [];
+        if (rows.length === 1) {
+          deviceHash = rows[0].device_hash;
+          memberId = memberId || rows[0].id;
+        } else if (rows.length > 1) {
+          return jsonResponse({ success: false, error: "Multiple devices match that prefix; use a longer ID or usr_ ID." }, 409, origin);
+        } else {
+          return jsonResponse({ success: false, error: "No device matched that LQ-code / hash prefix." }, 404, origin);
+        }
+      } else {
+        return jsonResponse({ success: false, error: "Invalid ban target hash or device code." }, 400, origin);
+      }
+    }
+    if (networkHash && !/^[a-f0-9]{64}$/.test(networkHash)) {
       return jsonResponse({ success: false, error: "Invalid ban target hash." }, 400, origin);
     }
     if (memberId && (!deviceHash || !networkHash)) {
@@ -2146,6 +2215,7 @@ export async function handleAdminApi(ctx) {
       )
       .all();
     const queue = (rows.results || []).map((row) => ({
+      ...deviceIdentity(row.device_hash, row.id),
       id: row.id,
       deviceLabel: row.device_hash ? `device-${String(row.device_hash).slice(0, 8)}` : "anonymous-device",
       platform: row.platform,

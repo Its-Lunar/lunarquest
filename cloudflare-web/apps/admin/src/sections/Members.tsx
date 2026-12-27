@@ -377,8 +377,23 @@ function MemberRowEl({
         </div>
       </td>
       <td className="px-3 py-2.5">
-        <div className="font-medium">{member.deviceLabel || "Anonymous device"}</div>
-        <div className="font-mono text-[10.5px] text-faint">{member.deviceHash ? `${member.deviceHash.slice(0, 14)}…` : member.id}</div>
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-ink">{member.deviceName || member.deviceLabel || "Anonymous device"}</span>
+          {member.deviceCode && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                void navigator.clipboard?.writeText(member.deviceCode ?? member.id);
+              }}
+              title={`Copy device ID (${member.id})`}
+              className="rounded border border-ion/30 bg-ion/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ion hover:bg-ion/20"
+            >
+              {member.deviceCode}
+            </button>
+          )}
+        </div>
+        <div className="font-mono text-[10.5px] text-faint">{member.id}</div>
       </td>
       <td className="px-3 py-2.5">
         <div className="flex items-center gap-2">

@@ -5,6 +5,8 @@
 
 export interface MemberRow {
   id: string;
+  deviceName?: string;
+  deviceCode?: string;
   deviceLabel: string;
   platform: string;
   clientVersion: string;
@@ -30,6 +32,8 @@ export interface MemberRow {
 
 export interface BanRow {
   id: string;
+  deviceName?: string;
+  deviceCode?: string;
   member_id: string;
   device_hash: string;
   network_hash: string;
@@ -57,6 +61,8 @@ export interface AbuseFlagRow {
 
 export interface RiskQueueRow {
   id: string;
+  deviceName?: string;
+  deviceCode?: string;
   deviceLabel: string;
   platform: string;
   clientVersion: string;
@@ -265,6 +271,8 @@ export interface EconomyResponse {
   degraded: string[];
   topOrbUsers: Array<{
     id: string;
+    deviceName?: string;
+    deviceCode?: string;
     deviceLabel: string;
     platform: string;
     clientVersion: string;

@@ -119,7 +119,7 @@ export default function Abuse() {
               <input
                 value={target}
                 onChange={(event) => setTarget(event.target.value)}
-                placeholder="usr_… or device_hash prefix"
+                placeholder="LQ-DB9F, usr_…, or device hash"
                 className="w-full rounded-lg border border-line-2 bg-void/60 px-3 py-2 font-mono text-[12.5px] outline-none placeholder:text-faint focus:border-ion/50"
               />
             </label>
@@ -150,8 +150,12 @@ export default function Abuse() {
               <div key={ban.id} className="flex flex-col items-start gap-1.5 px-5 py-3 text-[12.5px] sm:flex-row sm:items-center sm:gap-3 sm:py-2.5">
                 <Pill tone={MODE_TONE[ban.mode] ?? "muted"}>{ban.mode}</Pill>
                 <div className="w-full min-w-0 flex-1">
-                  <div className="font-mono text-[11px] text-ink-2">
-                    {ban.device_hash ? `Device ${ban.device_hash.slice(0, 14)}…` : ban.network_hash ? `Network ${ban.network_hash.slice(0, 14)}…` : ban.member_id || "—"}
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-2">
+                    <span className="font-sans text-[12.5px] font-semibold text-ink">{ban.deviceName || "Unknown Device"}</span>
+                    {ban.deviceCode && (
+                      <span className="rounded border border-ion/30 bg-ion/10 px-1.5 py-0.5 text-[10px] font-semibold text-ion">{ban.deviceCode}</span>
+                    )}
+                    <span className="text-faint">{ban.member_id || (ban.device_hash ? `${ban.device_hash.slice(0, 12)}…` : "—")}</span>
                   </div>
                   <div className="truncate text-[11.5px] text-mute">{ban.reason}</div>
                 </div>
@@ -182,8 +186,12 @@ export default function Abuse() {
               <div key={item.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5 text-[12px]">
                 <Pill tone={item.riskScore >= 70 ? "danger" : "warn"}>{item.riskScore}</Pill>
                 <div className="min-w-0 flex-1">
-                  <div className="font-mono text-[11.5px] text-ink">
-                    {item.deviceLabel} <span className="text-faint">· {item.platform} · {item.clientVersion}</span>
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px] text-ink">
+                    <span className="font-sans text-[12.5px] font-semibold text-ink">{item.deviceName || item.deviceLabel}</span>
+                    {item.deviceCode && (
+                      <span className="rounded border border-ion/30 bg-ion/10 px-1.5 py-0.5 text-[10px] font-semibold text-ion">{item.deviceCode}</span>
+                    )}
+                    <span className="text-faint">· {item.platform} · {item.clientVersion}</span>
                   </div>
                   <div className="truncate font-mono text-[10px] text-mute">
                     {item.moderationStatus} · {item.clusterDevices} cluster · {item.openFlags} open flags {item.evidence.length ? `· ${item.evidence.join(", ")}` : ""}
