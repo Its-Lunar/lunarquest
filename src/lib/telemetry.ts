@@ -124,6 +124,40 @@ const STORAGE_ALT_DEVICE_KEY = "lunarquest_client_device_id";
 const STORAGE_ERASURE_TOKEN_KEY = "lunarquest_client_erasure_token";
 const STORAGE_ALT_ERASURE_TOKEN_KEY = "lunarquest_erasure_token";
 
+let canonicalDevicePromise: Promise<string> | null = null;
+
+/**
+ * Ensures one physical machine always maps to one LunarQuest device ID & edge account,
+ * even across reinstalls, multiple downloads, or cleared WebView storage.
+ * Falls back cleanly to the persisted local UUID when running outside Tauri.
+ */
+export function resolveCanonicalDeviceId(): Promise<string> {
+  if (!canonicalDevicePromise) {
+    canonicalDevicePromise = (async () => {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const canonical = (await invoke<string>("get_canonical_device_id"))?.trim();
+        if (canonical && canonical.length >= 16) {
+          localStorage.setItem(STORAGE_DEVICE_KEY, canonical);
+          localStorage.setItem(STORAGE_ALT_DEVICE_KEY, canonical);
+          invoke<any>("get_app_settings")
+            .then((current) => {
+              if (current && current.deviceId !== canonical) {
+                invoke("save_app_settings", { settings: { ...current, deviceId: canonical } }).catch(() => undefined);
+              }
+            })
+            .catch(() => undefined);
+          return canonical;
+        }
+      } catch {
+        // Fallback for non-Tauri / unsupported OS contexts.
+      }
+      return getDeviceId();
+    })();
+  }
+  return canonicalDevicePromise;
+}
+
 export function getDeviceId(): string {
   try {
     const existing = localStorage.getItem(STORAGE_DEVICE_KEY) || localStorage.getItem(STORAGE_ALT_DEVICE_KEY);

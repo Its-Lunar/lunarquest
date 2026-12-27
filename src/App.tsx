@@ -26,7 +26,7 @@ import { AppShell } from "./components/shell/AppShell";
 import { RuntimeNotice } from "./components/RuntimeNotice";
 import type { SettingsSection } from "./components/shell/SettingsDialog";
 import { ToastViewport, useToasts } from "./components/ui/Toast";
-import { getApprovedUser, sendTelemetryHeartbeat, subscribeApprovedUser } from "./lib/telemetry";
+import { getApprovedUser, resolveCanonicalDeviceId, sendTelemetryHeartbeat, subscribeApprovedUser } from "./lib/telemetry";
 import {
   applyRuntimeOverrides,
   startRuntimeConfigSync,
@@ -871,14 +871,17 @@ export const App: React.FC = () => {
       })
       .catch(() => undefined);
 
-    // Anonymous device telemetry. No username, handle, or leaderboard consent is involved.
-    void sendTelemetryHeartbeat().then(() => {
-      void invoke<boolean>("check_hardware_ban")
-        .then((banned) => {
-          if (banned) setIsBanned(true);
-        })
-        .catch(() => undefined);
-    });
+    // Anonymous device telemetry. Resolve the deterministic hardware-backed device ID first
+    // so one physical machine always maps to one account even across reinstalls/multiple copies.
+    void resolveCanonicalDeviceId()
+      .then(() => sendTelemetryHeartbeat())
+      .then(() => {
+        void invoke<boolean>("check_hardware_ban")
+          .then((banned) => {
+            if (banned) setIsBanned(true);
+          })
+          .catch(() => undefined);
+      });
 
     // Keep live "Active now" presence fresh in Mission Control while the app remains open.
     const heartbeatTimer = window.setInterval(() => {

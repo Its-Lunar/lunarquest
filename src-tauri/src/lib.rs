@@ -2956,6 +2956,29 @@ fn get_raw_machine_identifier() -> Result<String, String> {
 }
 
 #[tauri::command]
+fn get_canonical_device_id() -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let raw = get_raw_machine_identifier()?;
+    let mut hasher = Sha256::new();
+    hasher.update(b"lunarquest:canonical-device:v1:");
+    hasher.update(raw.trim().as_bytes());
+    let digest = hasher.finalize();
+    // Format deterministically as a UUIDv4-shaped string so existing edge validators accept it.
+    let mut b = [0u8; 16];
+    b.copy_from_slice(&digest[..16]);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    Ok(format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        b[0], b[1], b[2], b[3],
+        b[4], b[5],
+        b[6], b[7],
+        b[8], b[9],
+        b[10], b[11], b[12], b[13], b[14], b[15],
+    ))
+}
+
+#[tauri::command]
 fn generate_hardware_fingerprint(handle: AppHandle, nonce: String) -> Result<String, String> {
     // The nonce is retained for wire compatibility and deliberately not mixed into the digest,
     // but it is still an unbounded IPC string: reject absurd input before doing any work.
@@ -3276,6 +3299,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             play_completion_chime,
+            get_canonical_device_id,
             get_platform_environment,
             launch_emulated_game,
             extend_emulated_game,
