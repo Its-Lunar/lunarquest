@@ -21,6 +21,8 @@ export interface MemberRow {
   moderationStatus: string;
   deviceHash: string;
   networkHash: string;
+  subnetHash?: string;
+  hasEd25519?: boolean;
   hwidHash: string;
   hwidChallengePending: boolean;
   isApproved?: boolean;
@@ -51,6 +53,25 @@ export interface AbuseFlagRow {
   risk_score: number;
   resolved: number;
   created_at: string;
+}
+
+export interface RiskQueueRow {
+  id: string;
+  deviceLabel: string;
+  platform: string;
+  clientVersion: string;
+  status: string;
+  riskScore: number;
+  flagged: boolean;
+  subnetHash: string;
+  asn: number;
+  hwidChallengePending: boolean;
+  isApproved: boolean;
+  lastEventAt: string;
+  moderationStatus: string;
+  clusterDevices: number;
+  openFlags: number;
+  evidence: string[];
 }
 
 export interface AuditRow {
@@ -101,6 +122,12 @@ export interface SupportNoteRow {
   created_at: string;
 }
 
+export interface CampaignExecutable {
+  name: string;
+  os: "win32" | "darwin" | "linux";
+  is_launcher: boolean;
+}
+
 export interface CampaignRow {
   id: string;
   name: string;
@@ -117,6 +144,16 @@ export interface CampaignRow {
   starts_at: string;
   ends_at: string;
   updated_at: string;
+  computedStatus?: "LIVE" | "ENDING_SOON" | "EXPIRED" | "DISABLED";
+}
+
+export interface DiscordLookupMatch {
+  id: string;
+  name: string;
+  iconHash: string;
+  iconUrl: string;
+  category: string;
+  executables: CampaignExecutable[];
 }
 
 export interface ConfigShape {
@@ -124,6 +161,10 @@ export interface ConfigShape {
   pauseSupport: boolean;
   disableSupportUploads: boolean;
   strictAutoShadowban: boolean;
+  emergencyIpcOverride?: boolean;
+  blockedAppIds?: string[];
+  disabledFeatures?: string[];
+  complianceNotice?: string;
   appVersion: string;
   installerVersion: string;
   channel: string;
@@ -136,13 +177,51 @@ export interface TrendPoint {
   quests: number;
   minutes: number;
   orbs: number;
-  joined: number;
+  joined?: number;
 }
 
 export interface OverviewResponse {
   success: boolean;
   latencyMs: number;
+  degraded?: string[];
+  days?: number;
   config: ConfigShape;
+  users?: {
+    total: number;
+    statusActive: number;
+    active5m: number;
+    active24h: number;
+    active7d: number;
+    active30d: number;
+    inactive30to60: number;
+    inactive60to90: number;
+    dead90Plus: number;
+    neverCompleted: number;
+    desktop: number;
+    extension: number;
+    banned: number;
+    quarantined: number;
+    flagged: number;
+  };
+  orbs?: {
+    total: number;
+    orbUsers: number;
+    zeroOrbUsers: number;
+    avgPerOrbUser: number;
+    medianPerOrbUser: number;
+    maxUser: number;
+    last24h: number;
+    last7d: number;
+    last30d: number;
+  };
+  quests?: {
+    total: number;
+    totalMinutes: number;
+    totalHours: number;
+    last24h: number;
+    last7d: number;
+    last30d: number;
+  };
   stats: {
     totalMembers: number;
     desktopMembers: number;
@@ -173,9 +252,64 @@ export interface OverviewResponse {
     banned: number;
     bans: number;
     flagged: number;
+    openFlags?: number;
     campaigns: number;
+    liveCampaigns?: number;
   };
   trends: TrendPoint[];
+}
+
+export interface EconomyResponse {
+  success: boolean;
+  days: number;
+  degraded: string[];
+  topOrbUsers: Array<{
+    id: string;
+    deviceLabel: string;
+    platform: string;
+    clientVersion: string;
+    totalOrbs: number;
+    totalQuests: number;
+    totalMinutes: number;
+    favoriteGame: string;
+    lastActiveAt: string;
+  }>;
+  topGames: Array<{
+    gameId: string;
+    gameName: string;
+    completions: number;
+    uniqueUsers: number;
+    totalOrbs: number;
+    totalMinutes: number;
+  }>;
+  orbBuckets: Array<{ label: string; count: number }>;
+  methods: Array<{ method: string; count: number; orbs: number }>;
+  trends: TrendPoint[];
+}
+
+export interface DiagnosticsResponse {
+  success: boolean;
+  days: number;
+  latencyMs: number;
+  degraded: string[];
+  ticketsAnalyzed: number;
+  ipcOfflineReports: number;
+  antiCheatConflicts: number;
+  byPlatform: Array<{ label: string; count: number }>;
+  byVersion: Array<{ label: string; count: number }>;
+  byChannel: Array<{ label: string; count: number }>;
+  byType: Array<{ label: string; count: number }>;
+  topErrors: Array<{ message: string; count: number }>;
+  updateStats: Array<{ day: string; channel: string; outcome: string; count: number }>;
+  abuseByKind: Array<{ kind: string; count: number; openCount: number }>;
+  security: {
+    rateLimits: number;
+    activeLockouts: number;
+    activeAdminSessions: number;
+    pendingHwidChallenges: number;
+    subnetClusters: number;
+  };
+  tables: Array<{ name: string; rows: number }>;
 }
 
 export interface GitHubTelemetryResponse {
@@ -235,23 +369,6 @@ export interface MemberEventRow {
   completed_at: string;
 }
 
-export interface ModerationRow {
-  id: string;
-  display_name: string;
-  platform: string;
-  total_quests: number;
-  total_minutes: number;
-  total_orbs: number;
-  last_active_at: string;
-  active_days: number;
-  risk_score: number;
-  flagged: number;
-  open_flags: number;
-  moderation_status: string;
-  moderation_reason: string;
-  heuristics: string[];
-}
-
 export interface SupportDetailResponse {
   success: boolean;
   ticket: SupportRow;
@@ -283,6 +400,7 @@ export interface ReleaseShape {
   channel: string;
   catalogVerifiedAt: string;
   catalogChecksum: string;
+  liveManifestVersion?: string;
   releaseConfig?: ReleaseConfigShape;
   channels?: {
     stable: { version: string; rolloutPct: number };

@@ -203,9 +203,10 @@ async function handleUpdate(context, channel) {
       const manifest = await res.json();
       const latestVer = String(manifest.version ?? "");
 
-      // A published channel config version is an assertion: never serve a manifest that
-      // contradicts it (for example a stale CDN copy after promotion).
-      if (configVersion && latestVer !== configVersion) {
+      // A published channel config version is an anti-rollback floor: never serve a stale older
+      // manifest than the configured version, while still allowing newer signed releases through
+      // even if D1 metadata lags a deploy. Explicit `rollout <= 0` halts still return 204 above.
+      if (configVersion && semverGt(configVersion, latestVer)) {
         return new Response(null, { status: 204, headers: responseHeaders(context.request, channel, rollout) });
       }
 

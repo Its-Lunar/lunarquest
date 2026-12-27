@@ -4,7 +4,7 @@ import { api, post } from "@/api/client";
 import { SectionHeader, SectionState } from "@/components/shell";
 import { Button, Empty, Panel, Pill, type Tone } from "@/components/ui";
 import { useApp } from "@/hooks/useApp";
-import type { AbuseFlagRow, BanRow } from "@/api/types";
+import type { AbuseFlagRow, BanRow, RiskQueueRow } from "@/api/types";
 
 const shortDate = (value: string | undefined) =>
   !value ? "—" : new Date(value).toLocaleString([], { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -21,13 +21,25 @@ export default function Abuse() {
 
   const bans = useQuery({ queryKey: ["bans"], queryFn: () => api<{ bans: BanRow[] }>("/api/admin/bans") });
   const flags = useQuery({ queryKey: ["flags"], queryFn: () => api<{ flags: AbuseFlagRow[] }>("/api/admin/abuse/flags") });
+  const riskQueue = useQuery({ queryKey: ["risk-queue"], queryFn: () => api<{ queue: RiskQueueRow[] }>("/api/admin/risk-queue") });
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["bans"] });
     void queryClient.invalidateQueries({ queryKey: ["flags"] });
+    void queryClient.invalidateQueries({ queryKey: ["risk-queue"] });
     void queryClient.invalidateQueries({ queryKey: ["audit"] });
     void queryClient.invalidateQueries({ queryKey: ["overview"] });
   };
+
+  const riskAction = useMutation({
+    mutationFn: (body: { action: "shadow" | "perm" | "hwid" | "cluster" | "clawback"; memberId: string; subnetHash?: string; reason?: string }) =>
+      post("/api/admin/risk/action", body),
+    onSuccess: (_p, vars) => {
+      toast(`Risk action "${vars.action}" executed.`, "ok");
+      invalidate();
+    },
+    onError: (err) => toast(err instanceof Error ? err.message : "Risk action failed.", "danger"),
+  });
 
   const createBan = useMutation({
     mutationFn: (body: Record<string, unknown>) => post("/api/admin/bans", body),
@@ -155,6 +167,33 @@ export default function Abuse() {
                 ) : (
                   <Pill tone="muted">Lifted</Pill>
                 )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <Panel label="Risk Queue" title={`Elevated Risk Devices · ${(riskQueue.data?.queue ?? []).length}`} className="mb-3">
+        {(riskQueue.data?.queue ?? []).length === 0 ? (
+          <Empty title="No elevated-risk devices in queue." />
+        ) : (
+          <div className="divide-y divide-line/70">
+            {(riskQueue.data?.queue ?? []).slice(0, 25).map((item) => (
+              <div key={item.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5 text-[12px]">
+                <Pill tone={item.riskScore >= 70 ? "danger" : "warn"}>{item.riskScore}</Pill>
+                <div className="min-w-0 flex-1">
+                  <div className="font-mono text-[11.5px] text-ink">
+                    {item.deviceLabel} <span className="text-faint">· {item.platform} · {item.clientVersion}</span>
+                  </div>
+                  <div className="truncate font-mono text-[10px] text-mute">
+                    {item.moderationStatus} · {item.clusterDevices} cluster · {item.openFlags} open flags {item.evidence.length ? `· ${item.evidence.join(", ")}` : ""}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button small variant="ghost" onClick={() => riskAction.mutate({ action: "shadow", memberId: item.id, reason: "risk queue shadow" })}>Shadow</Button>
+                  <Button small variant="ghost" onClick={() => riskAction.mutate({ action: "clawback", memberId: item.id, reason: "risk queue clawback" })}>Clawback</Button>
+                  <Button small variant="danger-ghost" onClick={() => riskAction.mutate({ action: "perm", memberId: item.id, reason: "risk queue perm ban" })}>Perm</Button>
+                </div>
               </div>
             ))}
           </div>

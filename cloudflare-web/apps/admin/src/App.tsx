@@ -11,6 +11,8 @@ import { useOverlay } from "@/components/useOverlay";
 import { isTopOverlay } from "@/components/overlay";
 
 import OverviewSection from "@/sections/Overview";
+import EconomySection from "@/sections/Economy";
+import DiagnosticsSection from "@/sections/Diagnostics";
 import MembersSection from "@/sections/Members";
 import AbuseSection from "@/sections/Abuse";
 import AuditSection from "@/sections/Audit";
@@ -42,16 +44,21 @@ const CommandIcon = () => icon(<path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3
 const DownloadIcon = () => icon(<><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M4 17v3h16v-3" /></>);
 
 
-type SectionId = "overview" | "members" | "abuse" | "audit" | "support" | "catalog" | "release";
+const EconomyIcon = () => icon(<><circle cx="12" cy="12" r="9" /><path d="M12 7v10M9 10.5c0-1.1 1.3-2 3-2s3 .9 3 2-1.3 1.8-3 2-3 .9-3 2 1.3 2 3 2 3-.9 3-2" /></>);
+const DiagIcon = () => icon(<><path d="M3 12h4l3-7 4 14 3-7h4" /></>);
+
+type SectionId = "overview" | "economy" | "diagnostics" | "members" | "catalog" | "release" | "abuse" | "support" | "audit";
 
 const SECTIONS: { id: SectionId; label: string; kicker: string; icon: React.ReactNode; kbd: string }[] = [
   { id: "overview", label: "Overview", kicker: "Overview", icon: <OverviewIcon />, kbd: "⌘1" },
-  { id: "members", label: "Users", kicker: "Users", icon: <MembersIcon />, kbd: "⌘2" },
-  { id: "abuse", label: "Bans", kicker: "Moderation", icon: <BanIcon />, kbd: "⌘3" },
-  { id: "audit", label: "Audit Log", kicker: "Audit Log", icon: <AuditIcon />, kbd: "⌘4" },
-  { id: "support", label: "Support", kicker: "Tickets", icon: <SupportIcon />, kbd: "⌘5" },
-  { id: "catalog", label: "Catalog", kicker: "Games", icon: <GridIcon />, kbd: "⌘6" },
-  { id: "release", label: "Releases", kicker: "Versions", icon: <ReleaseIcon />, kbd: "⌘7" },
+  { id: "economy", label: "Orbs & Games", kicker: "Economy", icon: <EconomyIcon />, kbd: "⌘2" },
+  { id: "diagnostics", label: "Diagnostics", kicker: "Health", icon: <DiagIcon />, kbd: "⌘3" },
+  { id: "members", label: "Users", kicker: "Lifecycle", icon: <MembersIcon />, kbd: "⌘4" },
+  { id: "catalog", label: "Quests", kicker: "Catalog", icon: <GridIcon />, kbd: "⌘5" },
+  { id: "release", label: "Releases", kicker: "Updater", icon: <ReleaseIcon />, kbd: "⌘6" },
+  { id: "abuse", label: "Risk & Bans", kicker: "Moderation", icon: <BanIcon />, kbd: "⌘7" },
+  { id: "support", label: "Support", kicker: "Tickets", icon: <SupportIcon />, kbd: "⌘8" },
+  { id: "audit", label: "Audit Log", kicker: "Trail", icon: <AuditIcon />, kbd: "⌘9" },
 ];
 
 /* ---------------------------------------------------------------- */
@@ -271,9 +278,10 @@ function Dashboard({ onSessionLost }: { onSessionLost: (message: string) => void
       if (modifier && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPaletteOpen(true);
-      } else if (modifier && /^[1-7]$/.test(event.key)) {
+      } else if (modifier && /^[1-9]$/.test(event.key)) {
         event.preventDefault();
-        setSection(SECTIONS[Number(event.key) - 1].id);
+        const target = SECTIONS[Number(event.key) - 1];
+        if (target) setSection(target.id);
         setMobileNavOpen(false);
       } else if (event.key === "Escape") {
         if (isTopOverlay("palette")) setPaletteOpen(false);
@@ -370,12 +378,14 @@ function Dashboard({ onSessionLost }: { onSessionLost: (message: string) => void
 
         <main id="mission-main" className="flex-1 p-3 sm:p-6" tabIndex={-1}>
           {section === "overview" && <OverviewSection onNavigate={setSection} />}
+          {section === "economy" && <EconomySection />}
+          {section === "diagnostics" && <DiagnosticsSection />}
           {section === "members" && <MembersSection />}
-          {section === "abuse" && <AbuseSection />}
-          {section === "audit" && <AuditSection />}
-          {section === "support" && <SupportSection />}
           {section === "catalog" && <CatalogSection />}
           {section === "release" && <ReleaseSection />}
+          {section === "abuse" && <AbuseSection />}
+          {section === "support" && <SupportSection />}
+          {section === "audit" && <AuditSection />}
         </main>
 
         <footer className="flex items-center gap-4 border-t border-line px-6 py-2.5 font-mono text-[10.5px] text-mute">

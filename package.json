@@ -37,7 +37,7 @@
     "cf:deploy:main": "node scripts/deploy-main.mjs",
     "cf:deploy:leaderboard": "cd cloudflare-web && npx wrangler pages deploy ./sites/leaderboard --project-name lunarquest-leaderboard --branch main --commit-dirty=true",
     "cf:deploy:org": "cd cloudflare-web/sites/org && npx wrangler pages deploy . --project-name lunarorg --branch main --commit-dirty=true",
-    "cf:build:admin": "cd cloudflare-web/apps/admin && pnpm install --silent && npx vite build",
+    "cf:build:admin": "cd cloudflare-web/apps/admin && pnpm install --silent && pnpm build",
     "cf:deploy:admin": "pnpm cf:build:admin && cd cloudflare-web && npx wrangler pages deploy ./sites/admin --project-name lunarquest-admin --branch main --commit-dirty=true",
     "cf:deploy": "pnpm cf:build && pnpm cf:deploy:main && pnpm cf:deploy:leaderboard && pnpm cf:deploy:org && pnpm cf:deploy:admin",
     "test:security": "node --test cloudflare-web/tests/security.test.mjs && node --test scripts/test-security.mjs && node --test scripts/test-release-pipeline.mjs",

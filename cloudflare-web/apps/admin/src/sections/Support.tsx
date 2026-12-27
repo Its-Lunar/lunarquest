@@ -33,8 +33,12 @@ export default function Support() {
   const [zoom, setZoom] = useState(false);
 
   const queue = useQuery({
-    queryKey: ["support", status],
-    queryFn: () => api<{ requests: SupportRow[]; counts: { status: string; count: number }[] }>("/api/admin/support"),
+    queryKey: ["support", status, search.trim()],
+    queryFn: () => {
+      const params = new URLSearchParams({ status, limit: "200" });
+      if (search.trim()) params.set("q", search.trim());
+      return api<{ requests: SupportRow[]; counts: { status: string; count: number }[] }>(`/api/admin/support?${params}`);
+    },
     refetchInterval: 45_000,
   });
 

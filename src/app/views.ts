@@ -5,7 +5,6 @@ import {
   Sparkles,
   Swords,
   Terminal,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import type { ShortcutId } from "../platform/shortcuts";
@@ -25,7 +24,7 @@ export const VIEWS: ViewDefinition[] = [
     id: "catalog",
     label: "Quests",
     shortLabel: "Quests",
-    description: "Browse live quests and the full game catalog.",
+    description: "Browse new quests added and the full game catalog.",
     icon: Swords,
     shortcut: "view1",
   },

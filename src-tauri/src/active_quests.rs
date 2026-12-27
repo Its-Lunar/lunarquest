@@ -73,6 +73,8 @@ pub struct ActiveQuest {
     pub ends_at: Option<Value>,
     #[serde(default)]
     pub starts_at: Option<Value>,
+    #[serde(default)]
+    pub added_at: Option<Value>,
     /// `discordquest` | `community` | `builtin`
     #[serde(default = "default_source")]
     pub source: String,
@@ -563,6 +565,7 @@ fn parse_feed_item(item: &Value, now: i64) -> Option<ActiveQuest> {
         task_type,
         ends_at,
         starts_at,
+        added_at: None,
         source: "discordquest".to_string(),
         community_verified: false,
         icon_url,
@@ -742,6 +745,11 @@ async fn fetch_feed(client: &reqwest::Client, url: &str, cache_bust: u64) -> Vec
                 if item.get("isPromoted").and_then(Value::as_bool).unwrap_or(false) {
                     quest.is_promoted = true;
                 }
+                if let Some(added) = item.get("addedAt").or_else(|| item.get("added_at")) {
+                    if !added.is_null() {
+                        quest.added_at = Some(added.clone());
+                    }
+                }
                 if let Some(cat) = item.get("category").and_then(Value::as_str) {
                     if !cat.trim().is_empty() {
                         quest.category = Some(cat.trim().to_string());
@@ -757,14 +765,29 @@ async fn fetch_feed(client: &reqwest::Client, url: &str, cache_bust: u64) -> Vec
     quests
 }
 
+static DISCORDQUEST_COOLDOWN_UNTIL_MS: std::sync::atomic::AtomicI64 =
+    std::sync::atomic::AtomicI64::new(0);
+
 async fn fetch_discordquest(client: &reqwest::Client, cache_bust: u64) -> Vec<ActiveQuest> {
+    let now = now_ms();
+    if now < DISCORDQUEST_COOLDOWN_UNTIL_MS.load(std::sync::atomic::Ordering::Relaxed) {
+        return Vec::new();
+    }
     let separator = if ACTIVE_FEED_URL.contains('?') { '&' } else { '?' };
-    fetch_feed(
+    let items = fetch_feed(
         client,
         &format!("{}{}locale=en-US", ACTIVE_FEED_URL, separator),
         cache_bust,
     )
-    .await
+    .await;
+    if items.is_empty() {
+        // Cool down for 1 hour when the third-party aggregator returns empty/403 so refreshes stay snappy.
+        DISCORDQUEST_COOLDOWN_UNTIL_MS.store(
+            now + 60 * 60 * 1000,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    items
 }
 
 fn builtin_all() -> Vec<ActiveQuest> {
@@ -1179,6 +1202,7 @@ mod tests {
             task_type: "desktop".to_string(),
             ends_at: Some(serde_json::json!("2000-01-01T00:00:00Z")),
             starts_at: None,
+            added_at: None,
             source: "edge".to_string(),
             community_verified: false,
             icon_url: None,

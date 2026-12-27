@@ -297,16 +297,13 @@ fn play_completion_chime() {
         }
         #[cfg(target_os = "windows")]
         {
-            let _ = std::process::Command::new("powershell")
-                .args([
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-WindowStyle",
-                    "Hidden",
-                    "-Command",
-                    "[System.Media.SystemSounds]::Asterisk.Play()",
-                ])
-                .status();
+            extern "system" {
+                fn MessageBeep(u_type: u32) -> i32;
+            }
+            // MB_ICONASTERISK (0x40): native Windows notification chime with zero subprocess spawn.
+            unsafe {
+                let _ = MessageBeep(0x0000_0040);
+            }
         }
         #[cfg(target_os = "linux")]
         {

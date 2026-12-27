@@ -78,6 +78,7 @@ export interface GameEntry {
   taskType?: "desktop" | "video" | "activity" | "in-app" | string;
   endsAt?: string | number | null;
   startsAt?: string | number | null;
+  addedAt?: string | number | null;
   source?: "discordquest" | "community" | "builtin";
   communityVerified?: boolean;
   iconHash?: string | null;

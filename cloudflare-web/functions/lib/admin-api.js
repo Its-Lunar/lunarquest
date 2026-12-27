@@ -32,7 +32,7 @@ import {
   setState,
 } from "./state.js";
 import { normalizeBlockedAppIds, normalizeDisabledFeatures } from "./compliance-schema.js";
-import { loadCatalog } from "./public-api.js";
+import { fetchGithubCatalog, loadCatalog } from "./public-api.js";
 import { bumpCacheEpoch } from "./fortress.js";
 import { readReleaseConfig } from "./core.js";
 import { normalizeRuntimeConfig, readRuntimeConfig, writeRuntimeConfig } from "./runtime-config.js";
@@ -139,224 +139,277 @@ async function enforceMember(db, { memberId, deviceHash, networkHash = "", mode,
 /* Overview + analytics                                                */
 /* ------------------------------------------------------------------ */
 
-async function buildOverview(db) {
+async function buildOverview(db, daysParam = 14) {
   const started = performance.now();
-  let totals = { totalMembers: 0, totalQuests: 0, totalMinutes: 0, totalOrbs: 0, extensionMembers: 0 };
-  let activeNow = 0;
-  let activeDevices24h = 0;
-  let completions24h = 0;
-  let highRiskQuarantined = 0;
-  let activeBans = 0;
-  let openSupportTickets = 0;
-
-  try {
-    const r = await db
-      .prepare(
-        `SELECT COUNT(*) AS totalMembers,
-                COALESCE(SUM(s.total_quests), 0) AS totalQuests,
-                COALESCE(SUM(s.total_minutes), 0) AS totalMinutes,
-                COALESCE(SUM(s.total_orbs), 0) AS totalOrbs,
-                COALESCE(SUM(CASE WHEN LOWER(m.platform) LIKE '%extension%' THEN 1 ELSE 0 END), 0) AS extensionMembers
-         FROM members m
-         LEFT JOIN member_stats s ON s.member_id = m.id
-         WHERE m.status = 'active'`
-      )
-      .first();
-    if (r) totals = r;
-  } catch {}
-
-  const twentyFourHoursAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-
-  try {
-    const act = await db
-      .prepare("SELECT COUNT(*) AS c FROM members WHERE last_active_at >= ? AND status = 'active'")
-      .bind(fiveMinAgo)
-      .first();
-    activeNow = Number(act?.c || 0);
-  } catch {}
-
-  try {
-    const act24 = await db
-      .prepare(
-        `SELECT COUNT(DISTINCT id) AS c FROM (
-           SELECT id FROM members WHERE last_active_at >= ? OR created_at >= ?
-           UNION
-           SELECT member_id AS id FROM events WHERE completed_at >= ?
-         )`
-      )
-      .bind(twentyFourHoursAgo, twentyFourHoursAgo, twentyFourHoursAgo)
-      .first();
-    activeDevices24h = Number(act24?.c || 0);
-  } catch {
+  const days = [14, 30, 90].includes(Number(daysParam)) ? Number(daysParam) : 14;
+  const degraded = [];
+  const runQ = async (name, fn, fallback) => {
     try {
-      const act24 = await db
-        .prepare("SELECT COUNT(*) AS c FROM members WHERE last_active_at >= ? OR created_at >= ?")
-        .bind(twentyFourHoursAgo, twentyFourHoursAgo)
-        .first();
-      activeDevices24h = Number(act24?.c || 0);
-    } catch {}
-  }
-
-  if (activeDevices24h === 0 && activeNow > 0) {
-    activeDevices24h = activeNow;
-  }
-
-  try {
-    const comp24 = await db
-      .prepare("SELECT COUNT(*) AS c FROM events WHERE completed_at >= ?")
-      .bind(twentyFourHoursAgo)
-      .first();
-    completions24h = Number(comp24?.c || 0);
-  } catch {}
-
-  try {
-    const qRow = await db
-      .prepare("SELECT COUNT(*) AS c FROM moderation WHERE status = 'quarantined'")
-      .first();
-    highRiskQuarantined = Number(qRow?.c || 0);
-  } catch {
-    highRiskQuarantined = 0;
-  }
-
-  try {
-    const bRow = await db.prepare("SELECT COUNT(*) AS c FROM bans WHERE active = 1").first();
-    activeBans = Number(bRow?.c || 0);
-  } catch {}
-
-  try {
-    const sRow = await db
-      .prepare("SELECT COUNT(*) AS c FROM support_requests WHERE status = 'open'")
-      .first();
-    openSupportTickets = Number(sRow?.c || 0);
-  } catch {}
-
-  // OS adoption breakdown
-  const platforms = { macos: 0, windows: 0, linux: 0, other: 0 };
-  try {
-    const platRows = await db
-      .prepare("SELECT platform, COUNT(*) as c FROM members GROUP BY platform")
-      .all();
-    for (const row of platRows.results || []) {
-      const p = String(row.platform || "").toLowerCase();
-      const count = Number(row.c || 0);
-      if (p.includes("mac") || p.includes("darwin") || p.includes("apple")) platforms.macos += count;
-      else if (p.includes("win")) platforms.windows += count;
-      else if (p.includes("linux")) platforms.linux += count;
-      else platforms.other += count;
+      const value = await fn();
+      return value === undefined || value === null ? fallback : value;
+    } catch {
+      degraded.push(name);
+      return fallback;
     }
-  } catch {}
-
-  // If members were registered with generic 'Desktop', infer from support requests so breakdown is meaningful
-  if (platforms.macos === 0 && platforms.windows === 0 && platforms.linux === 0 && platforms.other > 0) {
-    try {
-      const supPlat = await db.prepare("SELECT platform, COUNT(*) as c FROM support_requests GROUP BY platform").all();
-      for (const row of supPlat.results || []) {
-        const p = String(row.platform || "").toLowerCase();
-        const count = Number(row.c || 0);
-        if (p.includes("mac") || p.includes("darwin")) platforms.macos += count;
-        else if (p.includes("win")) platforms.windows += count;
-        else if (p.includes("linux")) platforms.linux += count;
-      }
-    } catch {}
-  }
-
-  // App version adoption breakdown
-  let versions = [];
-  try {
-    const vRows = await db
-      .prepare("SELECT client_version, COUNT(*) as c FROM members GROUP BY client_version ORDER BY c DESC LIMIT 10")
-      .all();
-    versions = (vRows.results || []).map((r) => ({
-      version: r.client_version || "unknown",
-      count: Number(r.c || 0),
-    }));
-  } catch {}
-
-  const counts = {
-    members: Number(totals?.totalMembers || 0),
-    events: 0,
-    support: 0,
-    openSupport: openSupportTickets,
-    banned: 0,
-    bans: activeBans,
-    flagged: 0,
-    campaigns: 0,
   };
 
-  for (const [key, sql] of Object.entries({
-    events: "SELECT COUNT(*) AS c FROM events",
-    support: "SELECT COUNT(*) AS c FROM support_requests",
-    banned: "SELECT COUNT(*) AS c FROM moderation WHERE status = 'banned'",
-    flagged: "SELECT COUNT(*) AS c FROM telemetry WHERE flagged = 1",
-    campaigns: "SELECT COUNT(*) AS c FROM catalog_campaigns",
-  })) {
-    try {
-      const row = await db.prepare(sql).first();
-      counts[key] = Number(row?.c || 0);
-    } catch {}
+  const now = Date.now();
+  const isoAgo = (ms) => new Date(now - ms).toISOString();
+  const fiveMinAgo = isoAgo(5 * 60_000);
+  const day1 = isoAgo(86400_000);
+  const day7 = isoAgo(7 * 86400_000);
+  const day30 = isoAgo(30 * 86400_000);
+  const day60 = isoAgo(60 * 86400_000);
+  const day90 = isoAgo(90 * 86400_000);
+  const trendStart = new Date(now - (days - 1) * 86400_000).toISOString().slice(0, 10);
+
+  const [
+    lifecycle,
+    orbEconomy,
+    orbWindows,
+    platRows,
+    vRows,
+    countsRow,
+    trendRows,
+    newMemberRows,
+    flags,
+    orbValuesRows,
+  ] = await Promise.all([
+    runQ(
+      "users_lifecycle",
+      () =>
+        db
+          .prepare(
+            `SELECT
+               COUNT(*) AS total,
+               COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END), 0) AS statusActive,
+               COALESCE(SUM(CASE WHEN LOWER(platform) LIKE '%extension%' THEN 1 ELSE 0 END), 0) AS extension,
+               COALESCE(SUM(CASE WHEN last_active_at >= ? AND status = 'active' THEN 1 ELSE 0 END), 0) AS active5m,
+               COALESCE(SUM(CASE WHEN last_active_at >= ? OR created_at >= ? THEN 1 ELSE 0 END), 0) AS active24h,
+               COALESCE(SUM(CASE WHEN last_active_at >= ? OR created_at >= ? THEN 1 ELSE 0 END), 0) AS active7d,
+               COALESCE(SUM(CASE WHEN last_active_at >= ? OR created_at >= ? THEN 1 ELSE 0 END), 0) AS active30d,
+               COALESCE(SUM(CASE WHEN COALESCE(NULLIF(last_active_at, ''), created_at) < ? AND COALESCE(NULLIF(last_active_at, ''), created_at) >= ? THEN 1 ELSE 0 END), 0) AS inactive30to60,
+               COALESCE(SUM(CASE WHEN COALESCE(NULLIF(last_active_at, ''), created_at) < ? AND COALESCE(NULLIF(last_active_at, ''), created_at) >= ? THEN 1 ELSE 0 END), 0) AS inactive60to90,
+               COALESCE(SUM(CASE WHEN COALESCE(NULLIF(last_active_at, ''), created_at) < ? OR COALESCE(NULLIF(last_active_at, ''), created_at) = '' THEN 1 ELSE 0 END), 0) AS dead90Plus
+             FROM members`
+          )
+          .bind(fiveMinAgo, day1, day1, day7, day7, day30, day30, day30, day60, day60, day90, day90)
+          .first(),
+      {}
+    ),
+    runQ(
+      "orb_economy",
+      () =>
+        db
+          .prepare(
+            `SELECT
+               COALESCE(SUM(s.total_quests), 0) AS totalQuests,
+               COALESCE(SUM(s.total_minutes), 0) AS totalMinutes,
+               COALESCE(SUM(s.total_orbs), 0) AS totalOrbs,
+               COALESCE(SUM(CASE WHEN COALESCE(s.total_orbs, 0) > 0 THEN 1 ELSE 0 END), 0) AS orbUsers,
+               COALESCE(MAX(s.total_orbs), 0) AS maxUserOrbs,
+               COALESCE(SUM(CASE WHEN COALESCE(s.total_quests, 0) = 0 THEN 1 ELSE 0 END), 0) AS neverCompleted
+             FROM members m
+             LEFT JOIN member_stats s ON s.member_id = m.id`
+          )
+          .first(),
+      {}
+    ),
+    runQ(
+      "orb_windows",
+      () =>
+        db
+          .prepare(
+            `SELECT
+               COALESCE(SUM(CASE WHEN completed_at >= ? THEN 1 ELSE 0 END), 0) AS quests24h,
+               COALESCE(SUM(CASE WHEN completed_at >= ? THEN orbs ELSE 0 END), 0) AS orbs24h,
+               COALESCE(SUM(CASE WHEN completed_at >= ? THEN 1 ELSE 0 END), 0) AS quests7d,
+               COALESCE(SUM(CASE WHEN completed_at >= ? THEN orbs ELSE 0 END), 0) AS orbs7d,
+               COALESCE(SUM(CASE WHEN completed_at >= ? THEN 1 ELSE 0 END), 0) AS quests30d,
+               COALESCE(SUM(CASE WHEN completed_at >= ? THEN orbs ELSE 0 END), 0) AS orbs30d,
+               COUNT(*) AS totalEvents
+             FROM events`
+          )
+          .bind(day1, day1, day7, day7, day30, day30)
+          .first(),
+      {}
+    ),
+    runQ("platforms", () => db.prepare("SELECT platform, COUNT(*) AS c FROM members GROUP BY platform").all(), { results: [] }),
+    runQ(
+      "versions",
+      () => db.prepare("SELECT client_version, COUNT(*) AS c FROM members GROUP BY client_version ORDER BY c DESC LIMIT 12").all(),
+      { results: [] }
+    ),
+    runQ(
+      "counts",
+      () =>
+        db
+          .prepare(
+            `SELECT
+               (SELECT COUNT(*) FROM support_requests) AS support,
+               (SELECT COUNT(*) FROM support_requests WHERE status = 'open') AS openSupport,
+               (SELECT COUNT(*) FROM moderation WHERE status = 'banned') AS banned,
+               (SELECT COUNT(*) FROM moderation WHERE status = 'quarantined') AS quarantined,
+               (SELECT COUNT(*) FROM bans WHERE active = 1) AS bans,
+               (SELECT COUNT(*) FROM telemetry WHERE flagged = 1) AS flagged,
+               (SELECT COUNT(*) FROM catalog_campaigns) AS campaigns,
+               (SELECT COUNT(*) FROM catalog_campaigns WHERE is_live = 1) AS liveCampaigns,
+               (SELECT COUNT(*) FROM abuse_flags WHERE resolved = 0) AS openFlags`
+          )
+          .first(),
+      {}
+    ),
+    runQ(
+      "daily_stats",
+      () =>
+        db
+          .prepare(
+            `SELECT day, COALESCE(SUM(quest_count), 0) AS quests, COALESCE(SUM(minutes), 0) AS minutes, COALESCE(SUM(orbs), 0) AS orbs
+               FROM daily_stats WHERE day >= ? GROUP BY day ORDER BY day ASC`
+          )
+          .bind(trendStart)
+          .all(),
+      { results: [] }
+    ),
+    runQ(
+      "new_members",
+      () =>
+        db
+          .prepare(
+            `SELECT SUBSTR(created_at, 1, 10) AS day, COUNT(*) AS joined
+               FROM members WHERE created_at >= ? GROUP BY day ORDER BY day ASC`
+          )
+          .bind(`${trendStart}T00:00:00.000Z`)
+          .all(),
+      { results: [] }
+    ),
+    runQ("system_flags", () => getSystemFlags(db), {}),
+    runQ(
+      "orb_median",
+      () => db.prepare("SELECT total_orbs FROM member_stats WHERE total_orbs > 0 ORDER BY total_orbs ASC LIMIT 5000").all(),
+      { results: [] }
+    ),
+  ]);
+
+  const platforms = { macos: 0, windows: 0, linux: 0, other: 0 };
+  for (const row of platRows.results || []) {
+    const p = String(row.platform || "").toLowerCase();
+    const count = Number(row.c || 0);
+    if (p.includes("mac") || p.includes("darwin") || p.includes("apple")) platforms.macos += count;
+    else if (p.includes("win")) platforms.windows += count;
+    else if (p.includes("linux")) platforms.linux += count;
+    else platforms.other += count;
   }
 
-  const latencyMs = Math.round(performance.now() - started);
+  const versions = (vRows.results || []).map((r) => ({
+    version: r.client_version || "unknown",
+    count: Number(r.c || 0),
+  }));
 
   const byDay = new Map();
-  for (let index = 13; index >= 0; index -= 1) {
-    const day = new Date(Date.now() - index * 86400_000).toISOString().slice(0, 10);
+  for (let index = days - 1; index >= 0; index -= 1) {
+    const day = new Date(now - index * 86400_000).toISOString().slice(0, 10);
     byDay.set(day, { day, quests: 0, minutes: 0, orbs: 0, joined: 0 });
   }
-
-  try {
-    const trendRows = await db
-      .prepare(
-        `SELECT day, COALESCE(SUM(quest_count),0) AS quests, COALESCE(SUM(minutes),0) AS minutes, COALESCE(SUM(orbs),0) AS orbs
-         FROM daily_stats WHERE day >= ? GROUP BY day ORDER BY day ASC`
-      )
-      .bind(new Date(Date.now() - 13 * 86400_000).toISOString().slice(0, 10))
-      .all();
-    for (const row of trendRows.results || []) {
-      const entry = byDay.get(String(row.day));
-      if (entry) {
-        entry.quests = Number(row.quests);
-        entry.minutes = Number(row.minutes);
-        entry.orbs = Number(row.orbs);
-      }
+  for (const row of trendRows.results || []) {
+    const entry = byDay.get(String(row.day));
+    if (entry) {
+      entry.quests = Number(row.quests);
+      entry.minutes = Number(row.minutes);
+      entry.orbs = Number(row.orbs);
     }
-  } catch {}
+  }
+  for (const row of newMemberRows.results || []) {
+    const entry = byDay.get(String(row.day));
+    if (entry) entry.joined = Number(row.joined);
+  }
 
-  try {
-    const newMembers = await db
-      .prepare(
-        `SELECT SUBSTR(created_at, 1, 10) AS day, COUNT(*) AS joined FROM members
-         WHERE created_at >= ? GROUP BY day ORDER BY day ASC`
-      )
-      .bind(new Date(Date.now() - 13 * 86400_000).toISOString())
-      .all();
-    for (const row of newMembers.results || []) {
-      const entry = byDay.get(String(row.day));
-      if (entry) entry.joined = Number(row.joined);
-    }
-  } catch {}
+  const totalMembers = Number(lifecycle?.total || 0);
+  const extensionMembers = Math.min(totalMembers, Number(lifecycle?.extension || 0));
+  const totalOrbs = Number(orbEconomy?.totalOrbs || 0);
+  const orbUsers = Number(orbEconomy?.orbUsers || 0);
+  const orbList = (orbValuesRows.results || []).map((r) => Number(r.total_orbs || 0)).filter((v) => v > 0);
+  const medianPerOrbUser = orbList.length === 0 ? 0 : orbList[Math.floor(orbList.length / 2)];
+  const totalQuests = Number(orbEconomy?.totalQuests || 0);
+  const totalMinutes = Number(orbEconomy?.totalMinutes || 0);
+  const latencyMs = Math.round(performance.now() - started);
 
-  const flags = await getSystemFlags(db);
+  const users = {
+    total: totalMembers,
+    statusActive: Number(lifecycle?.statusActive || 0),
+    active5m: Number(lifecycle?.active5m || 0),
+    active24h: Number(lifecycle?.active24h || 0),
+    active7d: Number(lifecycle?.active7d || 0),
+    active30d: Number(lifecycle?.active30d || 0),
+    inactive30to60: Number(lifecycle?.inactive30to60 || 0),
+    inactive60to90: Number(lifecycle?.inactive60to90 || 0),
+    dead90Plus: Number(lifecycle?.dead90Plus || 0),
+    neverCompleted: Number(orbEconomy?.neverCompleted || 0),
+    desktop: totalMembers - extensionMembers,
+    extension: extensionMembers,
+    banned: Number(countsRow?.banned || 0),
+    quarantined: Number(countsRow?.quarantined || 0),
+    flagged: Number(countsRow?.flagged || 0),
+  };
+
+  const orbs = {
+    total: totalOrbs,
+    orbUsers,
+    zeroOrbUsers: Math.max(0, totalMembers - orbUsers),
+    avgPerOrbUser: orbUsers > 0 ? Math.round(totalOrbs / orbUsers) : 0,
+    medianPerOrbUser,
+    maxUser: Number(orbEconomy?.maxUserOrbs || 0),
+    last24h: Number(orbWindows?.orbs24h || 0),
+    last7d: Number(orbWindows?.orbs7d || 0),
+    last30d: Number(orbWindows?.orbs30d || 0),
+  };
+
+  const quests = {
+    total: totalQuests,
+    totalMinutes,
+    totalHours: Math.round(totalMinutes / 60),
+    last24h: Number(orbWindows?.quests24h || 0),
+    last7d: Number(orbWindows?.quests7d || 0),
+    last30d: Number(orbWindows?.quests30d || 0),
+  };
+
+  const counts = {
+    members: totalMembers,
+    events: Number(orbWindows?.totalEvents || 0),
+    support: Number(countsRow?.support || 0),
+    openSupport: Number(countsRow?.openSupport || 0),
+    banned: users.banned,
+    bans: Number(countsRow?.bans || 0),
+    flagged: users.flagged,
+    openFlags: Number(countsRow?.openFlags || 0),
+    campaigns: Number(countsRow?.campaigns || 0),
+    liveCampaigns: Number(countsRow?.liveCampaigns || 0),
+  };
+
   const payloadStats = {
-    totalMembers: Number(totals?.totalMembers || 0),
-    desktopMembers: Number(totals?.totalMembers || 0) - Math.min(Number(totals?.totalMembers || 0), Number(totals?.extensionMembers || 0)),
-    extensionMembers: Math.min(Number(totals?.totalMembers || 0), Number(totals?.extensionMembers || 0)),
-    totalQuests: Number(totals?.totalQuests || 0),
-    totalMinutes: Number(totals?.totalMinutes || 0),
-    totalHours: Math.round(Number(totals?.totalMinutes || 0) / 60),
-    totalOrbs: Number(totals?.totalOrbs || 0),
-    activeNow,
-    activeDevices24h,
-    completions24h,
-    highRiskQuarantined,
-    activeBans,
-    openSupportTickets,
+    totalMembers,
+    desktopMembers: users.desktop,
+    extensionMembers: users.extension,
+    totalQuests,
+    totalMinutes,
+    totalHours: quests.totalHours,
+    totalOrbs,
+    activeNow: users.active5m,
+    activeDevices24h: users.active24h,
+    completions24h: quests.last24h,
+    highRiskQuarantined: users.quarantined,
+    activeBans: counts.bans,
+    openSupportTickets: counts.openSupport,
   };
 
   return {
     latencyMs,
+    degraded,
+    days,
     config: flags,
+    users,
+    orbs,
+    quests,
     stats: payloadStats,
     totals: payloadStats,
     platforms,
@@ -422,13 +475,340 @@ export async function handleAdminApi(ctx) {
   /* ---------------- overview / health / config ---------------- */
 
   if (path === "admin/overview" && method === "GET") {
-    return jsonResponse({ success: true, ...(await buildOverview(db)) }, 200, origin);
+    const days = toInteger(url.searchParams.get("days"), 7, 90, 14);
+    return jsonResponse({ success: true, ...(await buildOverview(db, days)) }, 200, origin);
+  }
+
+  if (path === "admin/analytics/economy" && method === "GET") {
+    const days = [7, 14, 30, 90].includes(Number(url.searchParams.get("days")))
+      ? Number(url.searchParams.get("days"))
+      : 30;
+    const since = new Date(Date.now() - days * 86400_000).toISOString();
+    const degraded = [];
+    const safeAll = async (name, fn) => {
+      try {
+        const res = await fn();
+        return res?.results || [];
+      } catch {
+        degraded.push(name);
+        return [];
+      }
+    };
+    const [topOrbRows, topGameRows, bucketRow, methodRows, dailyOrbRows] = await Promise.all([
+      safeAll("top_orb_users", () =>
+        db
+          .prepare(
+            `SELECT m.id, m.device_hash, m.platform, m.client_version, m.last_active_at,
+                    COALESCE(s.total_orbs, 0) AS total_orbs,
+                    COALESCE(s.total_quests, 0) AS total_quests,
+                    COALESCE(s.total_minutes, 0) AS total_minutes,
+                    COALESCE(s.favorite_game, 'General Quests') AS favorite_game
+               FROM members m
+               JOIN member_stats s ON s.member_id = m.id
+              WHERE s.total_orbs > 0
+              ORDER BY s.total_orbs DESC, s.total_quests DESC
+              LIMIT 50`
+          )
+          .all()
+      ),
+      safeAll("top_games", () =>
+        db
+          .prepare(
+            `SELECT game_id, game_name,
+                    COUNT(*) AS completions,
+                    COUNT(DISTINCT member_id) AS unique_users,
+                    COALESCE(SUM(orbs), 0) AS total_orbs,
+                    COALESCE(SUM(duration_minutes), 0) AS total_minutes
+               FROM events
+              WHERE completed_at >= ?
+              GROUP BY game_id, game_name
+              ORDER BY completions DESC, total_orbs DESC
+              LIMIT 25`
+          )
+          .bind(since)
+          .all()
+      ),
+      (async () => {
+        try {
+          return await db
+            .prepare(
+              `SELECT
+                 COALESCE(SUM(CASE WHEN COALESCE(s.total_orbs, 0) = 0 THEN 1 ELSE 0 END), 0) AS b0,
+                 COALESCE(SUM(CASE WHEN s.total_orbs BETWEEN 1 AND 699 THEN 1 ELSE 0 END), 0) AS b1,
+                 COALESCE(SUM(CASE WHEN s.total_orbs BETWEEN 700 AND 2999 THEN 1 ELSE 0 END), 0) AS b2,
+                 COALESCE(SUM(CASE WHEN s.total_orbs BETWEEN 3000 AND 9999 THEN 1 ELSE 0 END), 0) AS b3,
+                 COALESCE(SUM(CASE WHEN s.total_orbs >= 10000 THEN 1 ELSE 0 END), 0) AS b4
+               FROM members m
+               LEFT JOIN member_stats s ON s.member_id = m.id`
+            )
+            .first();
+        } catch {
+          degraded.push("orb_buckets");
+          return {};
+        }
+      })(),
+      safeAll("methods", () =>
+        db
+          .prepare(
+            `SELECT COALESCE(NULLIF(method, ''), 'desktop') AS method,
+                    COUNT(*) AS count,
+                    COALESCE(SUM(orbs), 0) AS orbs
+               FROM events
+              WHERE completed_at >= ?
+              GROUP BY method
+              ORDER BY count DESC`
+          )
+          .bind(since)
+          .all()
+      ),
+      safeAll("daily_orbs", () =>
+        db
+          .prepare(
+            `SELECT day,
+                    COALESCE(SUM(quest_count), 0) AS quests,
+                    COALESCE(SUM(orbs), 0) AS orbs,
+                    COALESCE(SUM(minutes), 0) AS minutes
+               FROM daily_stats
+              WHERE day >= ?
+              GROUP BY day
+              ORDER BY day ASC`
+          )
+          .bind(since.slice(0, 10))
+          .all()
+      ),
+    ]);
+    return jsonResponse(
+      {
+        success: true,
+        days,
+        degraded,
+        topOrbUsers: topOrbRows.map((r) => ({
+          id: r.id,
+          deviceLabel: r.device_hash ? `device-${String(r.device_hash).slice(0, 8)}` : "anonymous-device",
+          platform: r.platform || "Desktop",
+          clientVersion: r.client_version || "unknown",
+          totalOrbs: Number(r.total_orbs || 0),
+          totalQuests: Number(r.total_quests || 0),
+          totalMinutes: Number(r.total_minutes || 0),
+          favoriteGame: r.favorite_game || "General Quests",
+          lastActiveAt: r.last_active_at || "",
+        })),
+        topGames: topGameRows.map((r) => ({
+          gameId: r.game_id || "0",
+          gameName: r.game_name || "Unknown",
+          completions: Number(r.completions || 0),
+          uniqueUsers: Number(r.unique_users || 0),
+          totalOrbs: Number(r.total_orbs || 0),
+          totalMinutes: Number(r.total_minutes || 0),
+        })),
+        orbBuckets: [
+          { label: "0", count: Number(bucketRow?.b0 || 0) },
+          { label: "1–699", count: Number(bucketRow?.b1 || 0) },
+          { label: "700–2,999", count: Number(bucketRow?.b2 || 0) },
+          { label: "3,000–9,999", count: Number(bucketRow?.b3 || 0) },
+          { label: "10,000+", count: Number(bucketRow?.b4 || 0) },
+        ],
+        methods: methodRows.map((r) => ({
+          method: r.method || "desktop",
+          count: Number(r.count || 0),
+          orbs: Number(r.orbs || 0),
+        })),
+        trends: dailyOrbRows.map((r) => ({
+          day: String(r.day),
+          quests: Number(r.quests || 0),
+          orbs: Number(r.orbs || 0),
+          minutes: Number(r.minutes || 0),
+        })),
+      },
+      200,
+      origin
+    );
+  }
+
+  if (path === "admin/diagnostics" && method === "GET") {
+    const days = [7, 14, 30, 90].includes(Number(url.searchParams.get("days")))
+      ? Number(url.searchParams.get("days"))
+      : 30;
+    const sinceIso = new Date(Date.now() - days * 86400_000).toISOString();
+    const sinceDay = sinceIso.slice(0, 10);
+    const degraded = [];
+    const safeFirst = async (name, fn, fb = {}) => {
+      try {
+        return (await fn()) || fb;
+      } catch {
+        degraded.push(name);
+        return fb;
+      }
+    };
+    const safeAll = async (name, fn) => {
+      try {
+        return (await fn())?.results || [];
+      } catch {
+        degraded.push(name);
+        return [];
+      }
+    };
+
+    const started = performance.now();
+    const [tickets, updateStats, flagKinds, securityCounts, tableCounts] = await Promise.all([
+      safeAll("support_diagnostics", () =>
+        db
+          .prepare(
+            `SELECT ticket_id, type, platform, arch, client_version, release_channel, status, diagnostics_json, created_at
+               FROM support_requests
+              WHERE created_at >= ?
+              ORDER BY created_at DESC
+              LIMIT 500`
+          )
+          .bind(sinceIso)
+          .all()
+      ),
+      safeAll("update_check_stats", () =>
+        db
+          .prepare(
+            `SELECT day, channel, outcome, SUM(count) AS count
+               FROM update_check_stats
+              WHERE day >= ?
+              GROUP BY day, channel, outcome
+              ORDER BY day ASC`
+          )
+          .bind(sinceDay)
+          .all()
+      ),
+      safeAll("abuse_flags", () =>
+        db
+          .prepare(
+            `SELECT kind, COUNT(*) AS count, SUM(CASE WHEN resolved = 0 THEN 1 ELSE 0 END) AS open_count
+               FROM abuse_flags
+              GROUP BY kind
+              ORDER BY count DESC
+              LIMIT 20`
+          )
+          .all()
+      ),
+      safeFirst("security_counts", () =>
+        db
+          .prepare(
+            `SELECT
+               (SELECT COUNT(*) FROM rate_limits) AS rateLimits,
+               (SELECT COUNT(*) FROM admin_login_attempts WHERE locked_until > ?) AS activeLockouts,
+               (SELECT COUNT(*) FROM admin_sessions WHERE revoked = 0) AS activeAdminSessions,
+               (SELECT COUNT(*) FROM hwid_challenges) AS pendingHwidChallenges,
+               (SELECT COUNT(*) FROM subnet_clusters) AS subnetClusters`
+          )
+          .bind(nowIso())
+          .first()
+      ),
+      safeFirst("table_counts", () =>
+        db
+          .prepare(
+            `SELECT
+               (SELECT COUNT(*) FROM members) AS members,
+               (SELECT COUNT(*) FROM events) AS events,
+               (SELECT COUNT(*) FROM member_stats) AS member_stats,
+               (SELECT COUNT(*) FROM telemetry) AS telemetry,
+               (SELECT COUNT(*) FROM support_requests) AS support_requests,
+               (SELECT COUNT(*) FROM catalog_campaigns) AS catalog_campaigns,
+               (SELECT COUNT(*) FROM bans) AS bans,
+               (SELECT COUNT(*) FROM abuse_flags) AS abuse_flags,
+               (SELECT COUNT(*) FROM admin_audit_logs) AS admin_audit_logs`
+          )
+          .first()
+      ),
+    ]);
+
+    const byPlatform = {};
+    const byVersion = {};
+    const byChannel = {};
+    const byType = {};
+    const topErrors = new Map();
+    let ipcOfflineReports = 0;
+    let antiCheatConflicts = 0;
+
+    for (const t of tickets) {
+      const plat = `${t.platform || "unknown"}${t.arch && t.arch !== "unknown" ? ` (${t.arch})` : ""}`;
+      byPlatform[plat] = (byPlatform[plat] || 0) + 1;
+      const ver = t.client_version || "unknown";
+      byVersion[ver] = (byVersion[ver] || 0) + 1;
+      const ch = t.release_channel || "stable";
+      byChannel[ch] = (byChannel[ch] || 0) + 1;
+      const typ = t.type || "bug_report";
+      byType[typ] = (byType[typ] || 0) + 1;
+
+      if (t.diagnostics_json) {
+        try {
+          const diag = JSON.parse(t.diagnostics_json);
+          if (diag && typeof diag === "object") {
+            if (diag.discordOnline === false || diag.ipcConnected === false) ipcOfflineReports += 1;
+            if (Array.isArray(diag.conflicts) && diag.conflicts.length > 0) antiCheatConflicts += 1;
+            const errList = Array.isArray(diag.recentErrors) ? diag.recentErrors : Array.isArray(diag.errors) ? diag.errors : [];
+            for (const entry of errList.slice(0, 10)) {
+              const raw = typeof entry === "string" ? entry : entry?.message || entry?.code || "";
+              const sig = String(raw).trim().slice(0, 120);
+              if (sig) topErrors.set(sig, (topErrors.get(sig) || 0) + 1);
+            }
+          }
+        } catch {
+          // Malformed client diagnostic JSON is skipped cleanly.
+        }
+      }
+    }
+
+    const toSortedList = (obj) =>
+      Object.entries(obj)
+        .map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count);
+
+    return jsonResponse(
+      {
+        success: true,
+        days,
+        latencyMs: Math.round(performance.now() - started),
+        degraded,
+        ticketsAnalyzed: tickets.length,
+        ipcOfflineReports,
+        antiCheatConflicts,
+        byPlatform: toSortedList(byPlatform),
+        byVersion: toSortedList(byVersion),
+        byChannel: toSortedList(byChannel),
+        byType: toSortedList(byType),
+        topErrors: [...topErrors.entries()]
+          .map(([message, count]) => ({ message, count }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 15),
+        updateStats: updateStats.map((r) => ({
+          day: String(r.day || ""),
+          channel: String(r.channel || "stable"),
+          outcome: String(r.outcome || "unknown"),
+          count: Number(r.count || 0),
+        })),
+        abuseByKind: flagKinds.map((r) => ({
+          kind: String(r.kind || "unknown"),
+          count: Number(r.count || 0),
+          openCount: Number(r.open_count || 0),
+        })),
+        security: {
+          rateLimits: Number(securityCounts?.rateLimits || 0),
+          activeLockouts: Number(securityCounts?.activeLockouts || 0),
+          activeAdminSessions: Number(securityCounts?.activeAdminSessions || 0),
+          pendingHwidChallenges: Number(securityCounts?.pendingHwidChallenges || 0),
+          subnetClusters: Number(securityCounts?.subnetClusters || 0),
+        },
+        tables: Object.entries(tableCounts || {}).map(([name, rows]) => ({
+          name,
+          rows: Number(rows || 0),
+        })),
+      },
+      200,
+      origin
+    );
   }
 
   if (path === "admin/github" && method === "GET") {
     const ghHeaders = {
-      "User-Agent": "LunarQuest-Admin/1.0",
-      "Accept": "application/vnd.github+json",
+      "User-Agent": "LunarQuest-Admin/2.0",
+      Accept: "application/vnd.github+json",
+      ...(env.GITHUB_TOKEN ? { Authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}),
     };
     try {
       const [repoResp, forksResp, releasesResp] = await Promise.all([
@@ -477,18 +857,23 @@ export async function handleAdminApi(ctx) {
 
   if (path === "admin/health" && method === "GET") {
     const started = performance.now();
-    const counts = {};
-    for (const [key, sql] of Object.entries({
-      members: "SELECT COUNT(*) AS c FROM members",
-      events: "SELECT COUNT(*) AS c FROM events",
-      support: "SELECT COUNT(*) AS c FROM support_requests",
-      openSupport: "SELECT COUNT(*) AS c FROM support_requests WHERE status = 'open'",
-      banned: "SELECT COUNT(*) AS c FROM moderation WHERE status = 'banned'",
-    })) {
-      const row = await db.prepare(sql).first();
-      counts[key] = Number(row?.c || 0);
-    }
-    const flags = await getSystemFlags(db);
+    const row = await db
+      .prepare(
+        `SELECT
+           (SELECT COUNT(*) FROM members) AS members,
+           (SELECT COUNT(*) FROM events) AS events,
+           (SELECT COUNT(*) FROM support_requests) AS support,
+           (SELECT COUNT(*) FROM support_requests WHERE status = 'open') AS openSupport,
+           (SELECT COUNT(*) FROM moderation WHERE status = 'banned') AS banned`
+      )
+      .first();
+    const counts = {
+      members: Number(row?.members || 0),
+      events: Number(row?.events || 0),
+      support: Number(row?.support || 0),
+      openSupport: Number(row?.openSupport || 0),
+      banned: Number(row?.banned || 0),
+    };
     return jsonResponse(
       {
         success: true,
@@ -599,6 +984,19 @@ export async function handleAdminApi(ctx) {
     } catch {
       /* metrics are best-effort */
     }
+    let liveManifestVersion = "";
+    try {
+      const mRes = await fetch("https://lunarquest.pages.dev/releases/latest.json", {
+        cf: { cacheTtl: 30 },
+        headers: { Accept: "application/json" },
+      });
+      if (mRes.ok) {
+        const manifest = await mRes.json();
+        liveManifestVersion = String(manifest?.version || "");
+      }
+    } catch {
+      // Best-effort check against the public manifest CDN.
+    }
     return jsonResponse(
       {
         success: true,
@@ -607,6 +1005,7 @@ export async function handleAdminApi(ctx) {
         channel: flags.channel,
         catalogVerifiedAt: flags.catalogVerifiedAt,
         catalogChecksum: flags.catalogChecksum,
+        liveManifestVersion,
         releaseConfig: release,
         channels: {
           stable: { version: release.stableVersion || flags.appVersion, rolloutPct: release.stableRolloutPct },
@@ -637,6 +1036,16 @@ export async function handleAdminApi(ctx) {
     await setState(db, "app_version", appVersion);
     await setState(db, "installer_version", installerVersion);
     await setState(db, "release_channel", channel);
+    // Keep release_config.stable_version synchronized with the saved stable version so
+    // /api/update never silently stalls at HTTP 204 after a release.
+    if (channel === "stable" && body?.syncStableFeed !== false) {
+      await db
+        .prepare(
+          "INSERT INTO release_config (key, value) VALUES ('stable_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+        )
+        .bind(appVersion)
+        .run();
+    }
 
     const policy = body?.releaseConfig;
     if (policy && typeof policy === "object") {
@@ -783,11 +1192,36 @@ export async function handleAdminApi(ctx) {
     if (status === "temp") where.push(`${BAN_ACTIVE_JOIN} = 'TEMP'`);
     if (status === "perm") where.push(`${BAN_ACTIVE_JOIN} = 'PERM'`);
     if (status === "shadow") where.push(`${BAN_ACTIVE_JOIN} = 'SHADOW'`);
-    if (status === "active") {
+    if (status === "active" || status === "active7d") {
       const sevenDaysAgoIso = new Date(Date.now() - 7 * 86400_000).toISOString();
       where.push(`(${BAN_ACTIVE_JOIN} IS NULL AND COALESCE(t.flagged, 0) = 0 AND (m.last_active_at >= ? OR m.created_at >= ? OR COALESCE(t.last_event_ts, 0) >= ?))`);
       binds.push(sevenDaysAgoIso, sevenDaysAgoIso, Date.now() - 7 * 86400_000);
     }
+    if (status === "active24h") {
+      const dayIso = new Date(Date.now() - 86400_000).toISOString();
+      where.push("(m.last_active_at >= ? OR m.created_at >= ?)");
+      binds.push(dayIso, dayIso);
+    }
+    if (status === "inactive30to60") {
+      const d30 = new Date(Date.now() - 30 * 86400_000).toISOString();
+      const d60 = new Date(Date.now() - 60 * 86400_000).toISOString();
+      where.push("COALESCE(NULLIF(m.last_active_at, ''), m.created_at) < ? AND COALESCE(NULLIF(m.last_active_at, ''), m.created_at) >= ?");
+      binds.push(d30, d60);
+    }
+    if (status === "inactive60to90") {
+      const d60 = new Date(Date.now() - 60 * 86400_000).toISOString();
+      const d90 = new Date(Date.now() - 90 * 86400_000).toISOString();
+      where.push("COALESCE(NULLIF(m.last_active_at, ''), m.created_at) < ? AND COALESCE(NULLIF(m.last_active_at, ''), m.created_at) >= ?");
+      binds.push(d60, d90);
+    }
+    if (status === "dead90d") {
+      const d90 = new Date(Date.now() - 90 * 86400_000).toISOString();
+      where.push("(COALESCE(NULLIF(m.last_active_at, ''), m.created_at) < ? OR COALESCE(NULLIF(m.last_active_at, ''), m.created_at) = '')");
+      binds.push(d90);
+    }
+    if (status === "hasOrbs") where.push("COALESCE(s.total_orbs, 0) > 0");
+    if (status === "noOrbs") where.push("COALESCE(s.total_orbs, 0) = 0");
+    if (status === "neverCompleted") where.push("COALESCE(s.total_quests, 0) = 0");
 
     const sql = `SELECT m.id, m.device_hash, m.platform, m.client_version, m.status,
         m.last_active_at, COALESCE(m.is_approved, 0) AS is_approved,
@@ -828,6 +1262,26 @@ export async function handleAdminApi(ctx) {
       result = await db.prepare(fallbackSql).bind(...binds, limit).all();
     }
     const members = (result.results || []).map(memberRow);
+    if (url.searchParams.get("format") === "csv") {
+      const csvCell = (val) => {
+        const s = String(val ?? "");
+        const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+      const header = ["id", "deviceLabel", "platform", "clientVersion", "status", "totalQuests", "totalOrbs", "totalMinutes", "favoriteGame", "riskScore", "flagged", "banMode", "lastActiveAt"];
+      const lines = [header.join(",")];
+      for (const m of members) {
+        lines.push(header.map((k) => csvCell(m[k])).join(","));
+      }
+      return new Response(lines.join("\n"), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="lunarquest-users.csv"',
+          "Cache-Control": "no-store",
+        },
+      });
+    }
     return jsonResponse({ success: true, members, count: members.length }, 200, origin);
   }
 
@@ -1220,14 +1674,24 @@ export async function handleAdminApi(ctx) {
 
   if (path === "admin/support" && method === "GET") {
     const status = url.searchParams.get("status") || "all";
+    const q = cleanText(url.searchParams.get("q"), 64);
     const limit = toInteger(url.searchParams.get("limit"), 1, 200, 100);
     const select = `SELECT sr.*,
         (SELECT COUNT(*) FROM support_attachments a WHERE a.ticket_id = sr.ticket_id) AS attachment_count
        FROM support_requests sr`;
-    const rows =
-      status !== "all" && SUPPORT_STATUSES.has(status)
-        ? await db.prepare(`${select} WHERE sr.status = ? ORDER BY sr.created_at DESC LIMIT ?`).bind(status, limit).all()
-        : await db.prepare(`${select} ORDER BY sr.created_at DESC LIMIT ?`).bind(limit).all();
+    const where = [];
+    const binds = [];
+    if (status !== "all" && SUPPORT_STATUSES.has(status)) {
+      where.push("sr.status = ?");
+      binds.push(status);
+    }
+    if (q) {
+      where.push("(sr.ticket_id LIKE ? OR sr.title LIKE ? OR sr.platform LIKE ? OR sr.client_version LIKE ?)");
+      const like = `%${q}%`;
+      binds.push(like, like, like, like);
+    }
+    const sql = `${select}${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY sr.created_at DESC LIMIT ?`;
+    const rows = await db.prepare(sql).bind(...binds, limit).all();
     const counts = await db.prepare("SELECT status, COUNT(*) AS count FROM support_requests GROUP BY status").all();
     return jsonResponse({ success: true, requests: rows.results || [], counts: counts.results || [] }, 200, origin);
   }
@@ -1399,20 +1863,115 @@ export async function handleAdminApi(ctx) {
   }
 
   if (path === "admin/catalog/verify" && method === "POST") {
-    let fingerprint = "";
-    try {
-      const response = await fetch(new URL("/api/active-quests", request.url), { cf: { cacheTtl: 60 } });
-      if (response.ok) {
-        const quests = await response.json();
-        fingerprint = await sha256Hex(JSON.stringify(quests));
-      }
-    } catch {
-      // Fall through with an empty fingerprint.
+    // Load directly in-process: fetching /api/active-quests on the admin host hits the
+    // admin-host isolation 404 block.
+    const quests = await loadCatalog(db);
+    const fingerprint = await sha256Hex(JSON.stringify(quests));
+    const verifiedAt = nowIso();
+    await setState(db, "catalog_verified_at", verifiedAt);
+    await setState(db, "catalog_checksum", fingerprint);
+    await audit("catalog.verify", fingerprint.slice(0, 16), `${quests.length} campaigns verified`);
+    return jsonResponse({ success: true, activeQuests: quests.length, verifiedAt, checksum: fingerprint }, 200, origin);
+  }
+
+  if (path === "admin/catalog/sync-github" && method === "POST") {
+    const quests = await fetchGithubCatalog();
+    if (quests.length === 0) {
+      return jsonResponse({ success: false, error: "Could not load data/active-quests.json from GitHub." }, 502, origin);
     }
-    await setState(db, "catalog_verified_at", nowIso());
-    if (fingerprint) await setState(db, "catalog_checksum", fingerprint);
-    await audit("catalog.verify", fingerprint.slice(0, 16), "catalog mirror verified");
-    return jsonResponse({ success: true, verifiedAt: nowIso(), checksum: fingerprint }, 200, origin);
+    const ts = nowIso();
+    await db.batch(
+      quests.map((quest) =>
+        db
+          .prepare(
+            `INSERT INTO catalog_campaigns
+              (id, name, category, quest_title, quest_duration_minutes, quest_reward, executables_json, icon_url, icon_hash, is_popular, is_live, task_type, starts_at, ends_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               category = excluded.category,
+               quest_title = excluded.quest_title,
+               quest_duration_minutes = excluded.quest_duration_minutes,
+               quest_reward = excluded.quest_reward,
+               executables_json = excluded.executables_json,
+               icon_url = excluded.icon_url,
+               icon_hash = excluded.icon_hash,
+               is_popular = excluded.is_popular,
+               is_live = excluded.is_live,
+               task_type = excluded.task_type,
+               starts_at = excluded.starts_at,
+               ends_at = excluded.ends_at,
+               updated_at = excluded.updated_at`
+          )
+          .bind(
+            quest.id,
+            quest.name,
+            quest.category,
+            quest.questTitle,
+            quest.questDurationMinutes,
+            quest.questReward,
+            JSON.stringify(quest.executables || []),
+            quest.iconUrl || "",
+            quest.icon_hash || "",
+            quest.isPopular ? 1 : 0,
+            quest.isLiveQuest ? 1 : 0,
+            quest.taskType || "desktop",
+            quest.startsAt || "",
+            quest.endsAt || "",
+            ts
+          )
+      )
+    );
+    await bumpCacheEpoch(db);
+    await audit("catalog.sync_github", "catalog_campaigns", `${quests.length} campaigns upserted from GitHub`);
+    const campaigns = await db.prepare("SELECT * FROM catalog_campaigns ORDER BY name LIMIT 5000").all();
+    return jsonResponse({ success: true, synced: quests.length, activeQuests: (campaigns.results || []).length, campaigns: campaigns.results || [] }, 200, origin);
+  }
+
+  if (path === "admin/catalog/lookup" && method === "GET") {
+    const q = cleanText(url.searchParams.get("q"), 80).toLowerCase();
+    if (!q || q.length < 2) {
+      return jsonResponse({ success: false, error: "Query must be at least 2 characters." }, 400, origin);
+    }
+    try {
+      const resp = await fetch("https://discord.com/api/v10/applications/detectable", {
+        cf: { cacheTtl: 3600, cacheEverything: true },
+        headers: { Accept: "application/json", "User-Agent": "LunarQuest-Admin/2.0" },
+      });
+      if (!resp.ok) {
+        return jsonResponse({ success: false, error: `Discord API returned HTTP ${resp.status}.` }, 502, origin);
+      }
+      const apps = await resp.json();
+      const matches = [];
+      for (const app of Array.isArray(apps) ? apps : []) {
+        const id = String(app?.id || "");
+        const name = String(app?.name || "");
+        if (id === q || name.toLowerCase().includes(q)) {
+          const iconHash = String(app?.icon_hash || "");
+          matches.push({
+            id,
+            name,
+            iconHash,
+            iconUrl: iconHash ? `https://cdn.discordapp.com/app-icons/${id}/${iconHash}.webp?size=128` : "",
+            category: Array.isArray(app?.themes) ? app.themes.slice(0, 2).join(" / ") : "Game",
+            executables: Array.isArray(app?.executables)
+              ? app.executables
+                  .filter((e) => e && e.name && ["win32", "darwin", "linux"].includes(e.os))
+                  .map((e) => ({ name: String(e.name), os: String(e.os), is_launcher: Boolean(e.is_launcher) }))
+              : [],
+          });
+          if (matches.length >= 15) break;
+        }
+      }
+      return jsonResponse({ success: true, matches }, 200, origin);
+    } catch (err) {
+      return jsonResponse({ success: false, error: err?.message || "Discord lookup failed." }, 502, origin);
+    }
+  }
+
+  if (path === "admin/catalog/export" && method === "GET") {
+    const quests = await loadCatalog(db);
+    return jsonResponse({ success: true, quests }, 200, origin);
   }
 
   if (path === "admin/catalog/seed" && method === "POST") {
@@ -1456,37 +2015,62 @@ export async function handleAdminApi(ctx) {
 
   if (path === "admin/catalog/campaign" && method === "POST") {
     const body = ctx.body;
-    const id = cleanText(body?.id, 32);
-    if (!id) return jsonResponse({ success: false, error: "Campaign id required." }, 400, origin);
+    const id = cleanText(body?.id, 32).replace(/[^0-9]/g, "");
+    if (!id) return jsonResponse({ success: false, error: "Valid numeric Campaign App ID required." }, 400, origin);
     const existing = await db.prepare("SELECT * FROM catalog_campaigns WHERE id = ?").bind(id).first();
     const name = cleanText(body?.name, 80) || existing?.name || id;
-    const category = cleanText(body?.category, 40) || existing?.category || "Action";
-    const reward = cleanText(body?.questReward, 24) || existing?.quest_reward || "700 Orbs";
-    const questTitle = cleanText(body?.questTitle, 80) || existing?.quest_title || `Play ${name}`;
+    const category = cleanText(body?.category, 60) || existing?.category || "Action";
+    const reward = cleanText(body?.questReward, 32) || existing?.quest_reward || "700 Orbs";
+    const questTitle = cleanText(body?.questTitle, 100) || existing?.quest_title || `Play ${name}`;
     const duration = toInteger(body?.questDurationMinutes, 1, 180, existing?.quest_duration_minutes || 15);
-    const endsAt = cleanText(body?.endsAt, 32) || existing?.ends_at || "";
-    const startsAt = cleanText(body?.startsAt, 32) || existing?.starts_at || "";
+    const endsAt = body?.endsAt !== undefined ? cleanText(body.endsAt, 40) : (existing?.ends_at || "");
+    const startsAt = body?.startsAt !== undefined ? cleanText(body.startsAt, 40) : (existing?.starts_at || "");
+    const taskType = ["desktop", "video"].includes(body?.taskType) ? body.taskType : (existing?.task_type || "desktop");
     const isLive = typeof body?.isLive === "boolean" ? (body.isLive ? 1 : 0) : (existing ? existing.is_live : 1);
-    const executables = Array.isArray(body?.executables) ? JSON.stringify(body.executables) : (existing?.executables_json || "[]");
+    const isPopular = typeof body?.isPopular === "boolean" ? (body.isPopular ? 1 : 0) : (existing ? existing.is_popular : 1);
+    const iconHash = body?.iconHash !== undefined ? cleanText(body.iconHash, 64) : (existing?.icon_hash || "");
+    const rawIconUrl = body?.iconUrl !== undefined ? cleanText(body.iconUrl, 300) : (existing?.icon_url || "");
+    const iconUrl = rawIconUrl && /^https:\/\//.test(rawIconUrl) ? rawIconUrl : (iconHash ? `https://cdn.discordapp.com/app-icons/${id}/${iconHash}.webp?size=128` : (existing?.icon_url || ""));
+    const executables = Array.isArray(body?.executables)
+      ? JSON.stringify(
+          body.executables
+            .filter((e) => e && typeof e.name === "string" && e.name.trim() && !e.name.includes("..") && ["win32", "darwin", "linux"].includes(e.os))
+            .map((e) => ({ name: e.name.trim().slice(0, 200), os: e.os, is_launcher: Boolean(e.is_launcher) }))
+        )
+      : (existing?.executables_json || "[]");
 
     if (existing) {
       await db
         .prepare(
-          "UPDATE catalog_campaigns SET name = ?, category = ?, quest_reward = ?, quest_title = ?, quest_duration_minutes = ?, ends_at = ?, starts_at = ?, is_live = ?, executables_json = ?, updated_at = ? WHERE id = ?"
+          `UPDATE catalog_campaigns
+              SET name = ?, category = ?, quest_reward = ?, quest_title = ?, quest_duration_minutes = ?,
+                  ends_at = ?, starts_at = ?, is_live = ?, is_popular = ?, task_type = ?,
+                  icon_url = ?, icon_hash = ?, executables_json = ?, updated_at = ?
+            WHERE id = ?`
         )
-        .bind(name, category, reward, questTitle, duration, endsAt, startsAt, isLive, executables, nowIso(), id)
+        .bind(name, category, reward, questTitle, duration, endsAt, startsAt, isLive, isPopular, taskType, iconUrl, iconHash, executables, nowIso(), id)
         .run();
     } else {
       await db
         .prepare(
           `INSERT INTO catalog_campaigns
             (id, name, category, quest_title, quest_duration_minutes, quest_reward, executables_json, icon_url, icon_hash, is_popular, is_live, task_type, starts_at, ends_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, '', '', 0, ?, 'desktop', ?, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .bind(id, name, category, questTitle, duration, reward, executables, isLive, startsAt, endsAt, nowIso())
+        .bind(id, name, category, questTitle, duration, reward, executables, iconUrl, iconHash, isPopular, isLive, taskType, startsAt, endsAt, nowIso())
         .run();
     }
+    await bumpCacheEpoch(db);
     await audit("catalog.campaign", id, `reward=${reward} live=${isLive} ${existing ? "updated" : "created"}`);
+    return jsonResponse({ success: true, id }, 200, origin);
+  }
+
+  if (path === "admin/catalog/campaign/delete" && method === "POST") {
+    const id = cleanText(ctx.body?.id, 32).replace(/[^0-9]/g, "");
+    if (!id) return jsonResponse({ success: false, error: "Campaign id required." }, 400, origin);
+    await db.prepare("DELETE FROM catalog_campaigns WHERE id = ?").bind(id).run();
+    await bumpCacheEpoch(db);
+    await audit("catalog.campaign_delete", id, "campaign deleted");
     return jsonResponse({ success: true, id }, 200, origin);
   }
 
@@ -1539,6 +2123,7 @@ export async function handleAdminApi(ctx) {
     const rows = await db
       .prepare(
         `SELECT m.id, m.device_hash, m.platform, m.client_version, m.status,
+                COALESCE(m.is_approved, 0) AS is_approved,
                 COALESCE(t.risk_score, 0) AS risk_score,
                 COALESCE(t.flagged, 0) AS flagged,
                 COALESCE(t.subnet_hash, '') AS subnet_hash,

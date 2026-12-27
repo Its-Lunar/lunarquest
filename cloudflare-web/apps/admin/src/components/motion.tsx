@@ -19,7 +19,6 @@ import {
   useSpring,
   useTransform,
 } from "framer-motion";
-import { animate, stagger } from "animejs";
 
 const defaultFormat = (value: number) => new Intl.NumberFormat("en-US").format(value);
 
@@ -273,37 +272,16 @@ export function Gauge({
 /* ---------------------------------------------------------------- */
 
 export function EdgePulse({ bars = 6, tone = "bg-ok" }: { bars?: number; tone?: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
-
-  useEffect(() => {
-    if (reduce) return;
-    const root = ref.current;
-    if (!root) return;
-    const nodes = Array.from(root.querySelectorAll<HTMLElement>("[data-bar]"));
-    if (!nodes.length) return;
-    const animation = animate(nodes, {
-      scaleY: [0.22, 1],
-      opacity: [0.5, 1],
-      delay: stagger(90),
-      duration: 780,
-      loop: true,
-      alternate: true,
-      ease: "inOutSine",
-    });
-    return () => {
-      animation.pause();
-    };
-  }, [reduce]);
-
   return (
-    <div ref={ref} aria-hidden className="flex h-4 items-end gap-[2px]">
+    <div aria-hidden className="flex h-4 items-end gap-[2px]">
       {Array.from({ length: bars }).map((_, index) => (
         <i
           key={index}
-          data-bar
           className={`block w-[3px] rounded-full ${tone}`}
-          style={{ height: `${5 + ((index * 7) % 11)}px`, transformOrigin: "bottom" }}
+          style={{
+            height: `${5 + ((index * 7) % 11)}px`,
+            animation: `mc-pulse ${1.2 + (index % 3) * 0.25}s ease-in-out ${index * 0.11}s infinite`,
+          }}
         />
       ))}
     </div>
@@ -315,43 +293,21 @@ export function EdgePulse({ bars = 6, tone = "bg-ok" }: { bars?: number; tone?: 
 /* ---------------------------------------------------------------- */
 
 export function OrbitBoot({ size = 56 }: { size?: number }) {
-  const ringRef = useRef<SVGCircleElement>(null);
-  const orbitRef = useRef<SVGGElement>(null);
-  const reduce = useReducedMotion();
-
-  useEffect(() => {
-    if (reduce) return;
-    const ring = ringRef.current;
-    const orbit = orbitRef.current;
-    if (!ring || !orbit) return;
-    const spin = animate(orbit, { rotate: 360, duration: 9000, loop: true, ease: "linear" });
-    const draw = animate(ring, { strokeDashoffset: [0, -72], duration: 2600, loop: true, ease: "linear" });
-    return () => {
-      spin.pause();
-      draw.pause();
-    };
-  }, [reduce]);
-
   return (
     <svg width={size} height={size} viewBox="0 0 56 56" aria-hidden className="overflow-visible">
       <circle cx="28" cy="28" r="25" fill="none" stroke="#1e2430" strokeWidth="1" />
       <circle
-        ref={ringRef}
         cx="28"
         cy="28"
         r="25"
         fill="none"
-        stroke="#6e5bff"
+        stroke="#3b82f6"
         strokeWidth="1.5"
         strokeLinecap="round"
         strokeDasharray="24 133"
       />
-      <g ref={orbitRef} style={{ transformBox: "fill-box", transformOrigin: "center" }}>
-        <circle cx="28" cy="3" r="2.2" fill="#38e0e8" />
-        <circle cx="28" cy="53" r="1.5" fill="#8b7cff" opacity="0.8" />
-      </g>
       <circle cx="28" cy="28" r="9" fill="#0a0c10" stroke="#2a3140" strokeWidth="1" />
-      <path d="M24 28.5l3 3 5.5-6" fill="none" stroke="#3ddc97" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M24 28.5l3 3 5.5-6" fill="none" stroke="#22c55e" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

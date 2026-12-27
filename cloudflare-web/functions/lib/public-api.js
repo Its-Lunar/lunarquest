@@ -122,16 +122,8 @@ export async function getOrCreateHwidChallenge(db, memberId) {
 /* Detectable catalog                                                  */
 /* ------------------------------------------------------------------ */
 
-const FALLBACK_CAMPAIGNS = [
-  { id: "1428186199440228452", name: "Arkheron", category: "Action / Fantasy · Early Access", questTitle: "ARKHERON Early Access Quest", executables: [{ name: "arkheron.exe", os: "win32", is_launcher: false }], icon_hash: "59527077456c488199fddc75294895d5", endsAt: "2026-11-30T07:59:00Z" },
-  { id: "1553234742529364018", name: "World of Warcraft: Forever", category: "MMORPG / Blizzard", questTitle: "World of Warcraft: Forever Play", executables: [{ name: "_forever_/world of warcraft.app", os: "darwin", is_launcher: false }, { name: "wowb.exe", os: "win32", is_launcher: false }, { name: "_forever_/wow.exe", os: "win32", is_launcher: false }], icon_hash: "2545836bb433906f74f1fa5785a1342e", endsAt: "2026-11-19T01:00:00Z" },
-  { id: "1314682894106497096", name: "Delta Force", category: "Tactical Shooter / Team Jade", questTitle: "New Season Aurora", executables: [{ name: "deltaforceclient.exe", os: "win32", is_launcher: false }, { name: "df_garena/deltaforceclient.exe", os: "win32", is_launcher: false }, { name: "win64/deltaforceclient-win64-shipping.exe", os: "win32", is_launcher: false }, { name: "launcher/df_launcher_global.exe", os: "win32", is_launcher: true }, { name: "launcher/df_launcher.exe", os: "win32", is_launcher: true }], icon_hash: "4bdf24b519467ca45422f7337d093ea1", endsAt: "2026-11-20T01:00:00Z" },
-  { id: "1124351901702570034", name: "Asphalt Legends", category: "Racing / Gameloft", questTitle: "Asphalt Legends", executables: [{ name: "asphalt 9 legends/asphalt9_steam_x64_rtl.exe", os: "win32", is_launcher: false }], icon_hash: "5ef6801f10b038424d2541b89463df2f", endsAt: "2026-11-19T07:59:00Z" },
-  { id: "363445589247131668", name: "Illegal Soccer on Roblox", category: "Metaverse / Roblox Corp", questTitle: "Illegal Soccer", executables: [{ name: "roblox.app", os: "darwin", is_launcher: false }, { name: "robloxplayerbeta.exe", os: "win32", is_launcher: false }, { name: "roblox.exe", os: "win32", is_launcher: false }], icon_hash: "f2b60e350a2097289b3b0b877495e55f", endsAt: "2026-11-26T01:00:00Z" },
-  { id: "1461154307171811401", name: "ARKNIGHTS: ENDFIELD", category: "3D RPG / Gryphline", questTitle: "New Operator: Argent Flow", executables: [{ name: "endfield.exe", os: "win32", is_launcher: false }], icon_hash: "a1c43f46f274856e6fb9edc8afda149d", endsAt: "2026-11-25T04:00:00Z" },
-  { id: "1565580212664795249", name: "MapleStory Classic World", category: "MMORPG / Nexon America", questTitle: "MapleStory Classic World", executables: [{ name: "maplestory classic world.app", os: "darwin", is_launcher: false }, { name: "maplestorycw/appdata/maplestory.exe", os: "win32", is_launcher: false }, { name: "mscw/maplestory.exe", os: "win32", is_launcher: false }], icon_hash: "fe17ff11b4cb337c3d03185ac8cdd997", endsAt: "2026-11-19T07:59:00Z" },
-  { id: "1437509662303059998", name: "Where Winds Meet", category: "Open World Wuxia / NetEase", questTitle: "Anniversary | Claim over $150 in rewards", executables: [{ name: "wwm.exe", os: "win32", is_launcher: false }, { name: "where winds meet.exe", os: "win32", is_launcher: false }], icon_hash: "54b48542501564ce5e9837f7fa3171a5", endsAt: "2026-11-23T07:59:00Z" },
-];
+const GITHUB_QUEST_FEED_URL =
+  "https://raw.githubusercontent.com/The-Lunar-Org/lunarquest/main/data/active-quests.json";
 
 function campaignToQuest(row) {
   if (!row) return null;
@@ -142,23 +134,41 @@ function campaignToQuest(row) {
     executables = [];
   }
   return {
-    id: row.id,
-    name: row.name,
-    category: row.category,
-    questTitle: row.quest_title,
-    questDurationMinutes: Number(row.quest_duration_minutes) || 15,
-    isPopular: Number(row.is_popular) === 1,
-    isLiveQuest: Number(row.is_live) === 1,
-    questReward: row.quest_reward || "700 Orbs",
+    id: String(row.id || ""),
+    name: String(row.name || ""),
+    category: String(row.category || "Discord Quest"),
+    questTitle: String(row.quest_title || row.questTitle || ""),
+    questDurationMinutes: Number(row.quest_duration_minutes ?? row.questDurationMinutes) || 15,
+    isPopular: Number(row.is_popular ?? (row.isPopular ? 1 : 0)) === 1,
+    isLiveQuest: Number(row.is_live ?? (row.isLiveQuest === false ? 0 : 1)) === 1,
+    questReward: row.quest_reward || row.questReward || "700 Orbs",
     executables: Array.isArray(executables) ? executables : [],
-    campaignId: row.id,
-    taskType: row.task_type || "desktop",
-    source: "edge",
-    startsAt: row.starts_at || null,
-    endsAt: row.ends_at || null,
+    campaignId: String(row.id || ""),
+    taskType: row.task_type || row.taskType || "desktop",
+    source: row.source || "edge",
+    communityVerified: Boolean(row.communityVerified),
+    isPromoted: Boolean(row.isPromoted),
+    addedAt: row.added_at || row.addedAt || null,
+    startsAt: row.starts_at || row.startsAt || null,
+    endsAt: row.ends_at || row.endsAt || null,
     icon_hash: row.icon_hash || "",
-    iconUrl: row.icon_url || "",
+    iconUrl: row.icon_url || row.iconUrl || "",
   };
+}
+
+export async function fetchGithubCatalog() {
+  try {
+    const res = await fetch(GITHUB_QUEST_FEED_URL, {
+      cf: { cacheTtl: 300, cacheEverything: true },
+      headers: { Accept: "application/json", "User-Agent": "LunarQuest-Edge/2.0" },
+    });
+    if (!res.ok) return [];
+    const items = await res.json();
+    if (!Array.isArray(items)) return [];
+    return items.slice(0, 500).map(campaignToQuest).filter((q) => q && q.id && q.name);
+  } catch {
+    return [];
+  }
 }
 
 export async function loadCatalog(db) {
@@ -177,26 +187,9 @@ export async function loadCatalog(db) {
       return rows.results.map(campaignToQuest).filter(Boolean);
     }
   } catch {
-    // Fall through to the embedded snapshot.
+    // Fall through to the permanent GitHub community feed.
   }
-  return FALLBACK_CAMPAIGNS.map((campaign) =>
-    campaignToQuest({
-      id: campaign.id,
-      name: campaign.name,
-      category: campaign.category,
-      quest_title: campaign.questTitle,
-      quest_duration_minutes: 15,
-      quest_reward: "700 Orbs",
-      executables: JSON.stringify(campaign.executables),
-      icon_url: `https://cdn.discordapp.com/app-icons/${campaign.id}/${campaign.icon_hash}.webp?size=128`,
-      icon_hash: campaign.icon_hash,
-      is_popular: 1,
-      is_live: 1,
-      task_type: "desktop",
-      starts_at: "",
-      ends_at: campaign.endsAt,
-    })
-  );
+  return fetchGithubCatalog();
 }
 
 /**

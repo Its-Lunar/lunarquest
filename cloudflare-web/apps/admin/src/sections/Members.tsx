@@ -13,7 +13,21 @@ const shortDate = (value: string | undefined) =>
   !value ? "—" : new Date(value).toLocaleString([], { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 const emulated = (minutes: number) => `${Math.floor((Number(minutes) || 0) / 60)}h ${(Number(minutes) || 0) % 60}m`;
 
-type StatusFilter = "all" | "active" | "approved" | "flagged" | "temp" | "perm" | "shadow";
+type StatusFilter =
+  | "all"
+  | "active24h"
+  | "active"
+  | "inactive30to60"
+  | "inactive60to90"
+  | "dead90d"
+  | "hasOrbs"
+  | "noOrbs"
+  | "neverCompleted"
+  | "approved"
+  | "flagged"
+  | "temp"
+  | "perm"
+  | "shadow";
 type OsFilter = "all" | "macos" | "windows" | "linux";
 type SortKey = "quests" | "orbs" | "minutes" | "risk" | "last";
 
@@ -148,25 +162,43 @@ export default function Members() {
         title="Member Directory"
         description="Searchable, sortable member ledger backed by indexed D1 queries. Plaintext IPs are never stored."
       >
+        <Button
+          small
+          variant="ghost"
+          onClick={() => {
+            const params = new URLSearchParams({ status, os, sort, limit: "500", format: "csv" });
+            if (debounced) params.set("q", debounced);
+            window.open(`/api/admin/members?${params}`, "_blank", "noopener");
+          }}
+        >
+          Export CSV
+        </Button>
         <Button small variant="ghost" onClick={() => members.refetch()}>↻ Refresh</Button>
       </SectionHeader>
 
       <Panel className="mb-3">
         <div className="flex flex-wrap items-center gap-3 p-3">
-          <Segmented
-            size="sm"
+          <select
             value={status}
-            onChange={setStatus}
-            options={[
-              { value: "all", label: "All" },
-              { value: "active", label: "Active" },
-              { value: "approved", label: "Approved" },
-              { value: "flagged", label: "Flagged" },
-              { value: "temp", label: "Temp" },
-              { value: "perm", label: "Perm" },
-              { value: "shadow", label: "Shadow" },
-            ]}
-          />
+            onChange={(event) => setStatus(event.target.value as StatusFilter)}
+            className="rounded-lg border border-line-2 bg-panel-2 px-2.5 py-2 font-mono text-[11.5px] text-ink outline-none"
+            aria-label="User lifecycle filter"
+          >
+            <option value="all">All users</option>
+            <option value="active24h">Active (24h)</option>
+            <option value="active">Active (7d)</option>
+            <option value="inactive30to60">Inactive (30–60d)</option>
+            <option value="inactive60to90">Inactive (60–90d)</option>
+            <option value="dead90d">Dead (90d+)</option>
+            <option value="hasOrbs">Orb users (&gt; 0 Orbs)</option>
+            <option value="noOrbs">0 Orbs</option>
+            <option value="neverCompleted">Never completed</option>
+            <option value="approved">Approved</option>
+            <option value="flagged">Flagged</option>
+            <option value="temp">Temp banned</option>
+            <option value="perm">Perm banned</option>
+            <option value="shadow">Shadow banned</option>
+          </select>
           <Segmented
             size="sm"
             value={os}

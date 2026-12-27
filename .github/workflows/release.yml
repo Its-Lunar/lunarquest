@@ -251,3 +251,15 @@ jobs:
 
       - name: Deploy main site with verified binaries
         run: node scripts/deploy-main.mjs
+
+      - name: Sync D1 stable_version for auto-updater
+        shell: bash
+        run: |
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          curl -sf -X POST \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/9909b6c2-2517-4d24-8bdb-c60a290bbe6b/query" \
+            -d "{\"sql\": \"INSERT INTO release_config (key, value) VALUES ('stable_version', '${PKG_VERSION}') ON CONFLICT(key) DO UPDATE SET value = excluded.value;\"}" \
+            > /dev/null
+          echo "Synced D1 stable_version -> ${PKG_VERSION}"

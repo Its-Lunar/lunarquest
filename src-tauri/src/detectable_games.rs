@@ -354,12 +354,28 @@ pub fn bundled_baseline() -> Vec<DetectableGame> {
     parse_detectable_json(&text).unwrap_or_default()
 }
 
+const DETECTABLE_CACHE_TTL_SECS: u64 = 24 * 60 * 60;
+
+fn cache_is_fresh(app_data_dir: &Path) -> bool {
+    let path = cache_file_path(app_data_dir);
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    let Ok(modified) = meta.modified() else {
+        return false;
+    };
+    modified
+        .elapsed()
+        .map(|age| age.as_secs() < DETECTABLE_CACHE_TTL_SECS)
+        .unwrap_or(false)
+}
+
 pub async fn fetch_detectable_games(
     app_data_dir: &Path,
     force: bool,
     custom_registry_url: Option<&str>,
 ) -> Result<Vec<DetectableGame>, String> {
-    if !force {
+    if !force && cache_is_fresh(app_data_dir) {
         if let Some(cached) = read_cached_games(app_data_dir) {
             return Ok(cached);
         }
