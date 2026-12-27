@@ -66,7 +66,7 @@ pub struct ActiveQuest {
     pub quest_duration_minutes: Option<u32>,
     #[serde(default = "default_reward")]
     pub quest_reward: String,
-    /// `desktop` (Play on Desktop) or `video` (Watch / Stream).
+    /// `desktop` (Play on Desktop), `video` (Watch / Stream), or `console` (PlayStation / Xbox).
     #[serde(default = "default_task_type")]
     pub task_type: String,
     #[serde(default)]
@@ -370,8 +370,11 @@ fn classify_tasks(item: &Value) -> Option<String> {
     if joined.contains("PLAY_ACTIVITY") || joined.contains("ACTIVITY") {
         return Some("activity".to_string());
     }
-    if joined.contains("PLAY_ON_XBOX") || joined.contains("PLAY_ON_PLAYSTATION") {
-        return None;
+    if joined.contains("PLAY_ON_XBOX")
+        || joined.contains("PLAY_ON_PLAYSTATION")
+        || joined.contains("CONSOLE")
+    {
+        return Some("console".to_string());
     }
     if joined.contains("ACHIEVEMENT") {
         return None;
@@ -470,7 +473,7 @@ fn parse_feed_item(item: &Value, now: i64) -> Option<ActiveQuest> {
         .filter(|title| !title.eq_ignore_ascii_case(&name))
         .unwrap_or_else(|| format!("{} Quest", name));
     let reward = extract_reward(item).unwrap_or_else(default_reward);
-    // Skip console-only and in-activity-only campaigns; keep desktop play and video tasks.
+    // Preserve console-only campaigns as `console` so the UI can explain they require a linked console.
     let task_type = classify_tasks(item)?;
     let ends_at = config
         .and_then(|value| pick_date(value, END_KEYS))
@@ -1144,7 +1147,7 @@ mod tests {
     }
 
     #[test]
-    fn skips_console_only_campaigns() {
+    fn preserves_console_only_campaigns_as_console() {
         let item = serde_json::json!({
             "config": {
                 "expires_at": "2099-01-01T00:00:00Z",
@@ -1154,7 +1157,8 @@ mod tests {
                 }
             }
         });
-        assert!(parse_feed_item(&item, now_ms()).is_none());
+        let quest = parse_feed_item(&item, now_ms()).expect("console quest should parse");
+        assert_eq!(quest.task_type, "console");
     }
 
     #[test]

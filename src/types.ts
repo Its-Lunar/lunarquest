@@ -75,7 +75,7 @@ export interface GameEntry {
   questTitle?: string;
   /** Discord campaign/quest snowflake when the feed publishes one. */
   campaignId?: string | null;
-  taskType?: "desktop" | "video" | "activity" | "in-app" | string;
+  taskType?: "desktop" | "video" | "console" | "activity" | "in-app" | string;
   endsAt?: string | number | null;
   startsAt?: string | number | null;
   addedAt?: string | number | null;

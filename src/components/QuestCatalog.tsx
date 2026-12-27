@@ -398,7 +398,13 @@ export const QuestCatalog: React.FC<QuestCatalogProps> = ({
   const endingSoonKeySet = useMemo(() => new Set(endingSoonLive.map(gameKey)), [endingSoonLive]);
   const activeKeySet = useMemo(() => new Set(activeLive.map(gameKey)), [activeLive]);
   const queueableLive = useMemo(
-    () => liveQuests.filter((game) => !completionKeys.has(questCompletionKey(game)) && !isVideoQuest(game)),
+    () =>
+      liveQuests.filter(
+        (game) =>
+          !completionKeys.has(questCompletionKey(game)) &&
+          !isVideoQuest(game) &&
+          game.taskType !== "console"
+      ),
     [liveQuests, completionKeys]
   );
   const isLiveView = selectedFilter === "live";
@@ -1528,6 +1534,7 @@ export const QuestCatalog: React.FC<QuestCatalogProps> = ({
               : activeRecord?.duration_seconds ?? durationFor(game, questDurationSeconds);
             const pickerOpen = pickerGameId === game.id;
             const isVideo = isVideoQuest(game);
+            const isConsole = game.taskType === "console";
             const normalized = normalizeQuestTitle(game, gamesById);
             const isCompleted = completionKeys.has(questCompletionKey(game));
             const endingSoon = !isCompleted && isQuestEndingSoon(game.endsAt);
@@ -1614,7 +1621,18 @@ export const QuestCatalog: React.FC<QuestCatalogProps> = ({
                     </div>
                   )}
 
-                  {!isVideo && (
+                  {isConsole && (
+                    <div className="mt-3 flex flex-col gap-1.5 rounded-[calc(var(--control-radius)-1px)] border border-[color-mix(in_srgb,var(--warning)_35%,var(--border-subtle))] bg-[color-mix(in_srgb,var(--warning)_8%,var(--surface-sunken))] px-2.5 py-2">
+                      <div className="flex items-center gap-1.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--warning)]">
+                        Console Only
+                      </div>
+                      <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
+                        Requires a linked PlayStation or Xbox account in Discord — local runners cannot progress console-only tasks.
+                      </p>
+                    </div>
+                  )}
+
+                  {!isVideo && !isConsole && (
                     <div className="mt-2.5">
                       <button
                         type="button"
@@ -1653,7 +1671,7 @@ export const QuestCatalog: React.FC<QuestCatalogProps> = ({
                     <SessionTimer startedAt={sessionStartedAt} durationSeconds={sessionDurationSeconds} />
                   )}
 
-                  <div className={isVideo ? "hidden" : "flex items-center gap-1.5"}>
+                  <div className={isVideo || isConsole ? "hidden" : "flex items-center gap-1.5"}>
                     {isIpcActive ? (
                       <Button
                         compact

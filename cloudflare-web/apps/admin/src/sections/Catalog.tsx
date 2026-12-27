@@ -21,7 +21,7 @@ interface QuestDraft {
   category: string;
   questReward: string;
   questDurationMinutes: number;
-  taskType: "desktop" | "video";
+  taskType: "desktop" | "video" | "console";
   startsAt: string;
   endsAt: string;
   iconUrl: string;
@@ -163,7 +163,12 @@ export default function Catalog() {
       category: c.category,
       questReward: c.quest_reward,
       questDurationMinutes: Number(c.quest_duration_minutes) || 15,
-      taskType: c.task_type === "video" ? "video" : "desktop",
+      taskType:
+        c.task_type === "video"
+          ? "video"
+          : c.task_type === "console"
+          ? "console"
+          : "desktop",
       startsAt: c.starts_at || "",
       endsAt: c.ends_at || "",
       iconUrl: c.icon_url || "",
@@ -259,7 +264,10 @@ export default function Catalog() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <div className="truncate text-[14px] font-semibold text-ink">{c.name}</div>
-                      <Pill tone={tone}>{c.computedStatus ?? (Number(c.is_live) ? "LIVE" : "OFF")}</Pill>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {c.task_type === "console" && <Pill tone="warn">CONSOLE</Pill>}
+                        <Pill tone={tone}>{c.computedStatus ?? (Number(c.is_live) ? "LIVE" : "OFF")}</Pill>
+                      </div>
                     </div>
                     <div className="truncate text-[11.5px] text-mute">{c.quest_title || c.category}</div>
                     <div className="mt-1 font-mono text-[10px] text-faint">{c.id} · {c.quest_reward} · {c.quest_duration_minutes}m</div>
@@ -383,11 +391,18 @@ export default function Catalog() {
               </label>
               <select
                 value={editing.taskType}
-                onChange={(e) => setEditing({ ...editing, taskType: e.target.value === "video" ? "video" : "desktop" })}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setEditing({
+                    ...editing,
+                    taskType: v === "video" || v === "console" ? v : "desktop",
+                  });
+                }}
                 className="rounded-md border border-line-2 bg-void px-2.5 py-1 font-mono text-[11.5px] text-ink"
               >
                 <option value="desktop">desktop</option>
                 <option value="video">video</option>
+                <option value="console">console</option>
               </select>
             </div>
 

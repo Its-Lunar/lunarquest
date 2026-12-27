@@ -2094,7 +2094,7 @@ export async function handleAdminApi(ctx) {
     const duration = toInteger(body?.questDurationMinutes, 1, 180, existing?.quest_duration_minutes || 15);
     const endsAt = body?.endsAt !== undefined ? cleanText(body.endsAt, 40) : (existing?.ends_at || "");
     const startsAt = body?.startsAt !== undefined ? cleanText(body.startsAt, 40) : (existing?.starts_at || "");
-    const taskType = ["desktop", "video"].includes(body?.taskType) ? body.taskType : (existing?.task_type || "desktop");
+    const taskType = ["desktop", "video", "console"].includes(body?.taskType) ? body.taskType : (existing?.task_type || "desktop");
     const isLive = typeof body?.isLive === "boolean" ? (body.isLive ? 1 : 0) : (existing ? existing.is_live : 1);
     const isPopular = typeof body?.isPopular === "boolean" ? (body.isPopular ? 1 : 0) : (existing ? existing.is_popular : 1);
     const iconHash = body?.iconHash !== undefined ? cleanText(body.iconHash, 64) : (existing?.icon_hash || "");

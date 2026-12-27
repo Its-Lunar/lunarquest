@@ -247,7 +247,7 @@
     "isPopular": true,
     "isLiveQuest": true,
     "isPromoted": true,
-    "taskType": "desktop",
+    "taskType": "console",
     "source": "community",
     "communityVerified": true,
     "addedAt": "2026-12-20T17:55:00Z",
