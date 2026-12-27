@@ -1194,7 +1194,7 @@ export async function handleAdminApi(ctx) {
     if (status === "shadow") where.push(`${BAN_ACTIVE_JOIN} = 'SHADOW'`);
     if (status === "active" || status === "active7d") {
       const sevenDaysAgoIso = new Date(Date.now() - 7 * 86400_000).toISOString();
-      where.push(`(${BAN_ACTIVE_JOIN} IS NULL AND COALESCE(t.flagged, 0) = 0 AND (m.last_active_at >= ? OR m.created_at >= ? OR COALESCE(t.last_event_ts, 0) >= ?))`);
+      where.push("(m.last_active_at >= ? OR m.created_at >= ? OR COALESCE(t.last_event_ts, 0) >= ?)");
       binds.push(sevenDaysAgoIso, sevenDaysAgoIso, Date.now() - 7 * 86400_000);
     }
     if (status === "active24h") {

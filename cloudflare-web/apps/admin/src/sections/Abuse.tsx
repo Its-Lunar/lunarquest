@@ -100,9 +100,9 @@ export default function Abuse() {
             <label className="block">
               <span className="micro-label mb-1.5 block">Mode</span>
               <select value={mode} onChange={(event) => setMode(event.target.value)} className="w-full rounded-lg border border-line-2 bg-panel-2 px-2.5 py-2 font-mono text-[12px] outline-none">
-                <option value="TEMP">Temporary Ban (Auto-lift)</option>
-                <option value="PERM">Permanent Ban</option>
-                <option value="SHADOW">Shadow Ban (Silent)</option>
+                <option value="TEMP">Temporary</option>
+                <option value="PERM">Permanent</option>
+                <option value="SHADOW">Shadow (Silent)</option>
               </select>
             </label>
             <label className="block">

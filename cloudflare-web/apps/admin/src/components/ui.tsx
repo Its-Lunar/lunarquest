@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatedNumber, BorderTrail, Sparkline, SpotlightCard } from "@/components/motion";
@@ -209,6 +210,7 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
   size?: "sm" | "md";
 }) {
+  const segId = useId();
   return (
     <div className={`inline-flex items-center gap-1 rounded-lg border border-line bg-panel-2/60 p-1`}>
       {options.map((option) => (
@@ -222,7 +224,7 @@ export function Segmented<T extends string>({
         >
           {value === option.value && (
             <motion.span
-              layoutId={`seg-${options.map((o) => o.value).join("-")}`}
+              layoutId={`seg-${segId}`}
               className="absolute inset-0 rounded-md bg-ion-2/90"
               transition={{ type: "spring", bounce: 0.25, duration: 0.4 }}
             />
@@ -289,7 +291,7 @@ export function Modal({
     return () => document.removeEventListener("keydown", handler);
   }, [open, onClose]);
 
-  return (
+  const content = (
     <AnimatePresence>
       {open && (
         <motion.div
@@ -323,6 +325,9 @@ export function Modal({
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === "undefined") return content;
+  return createPortal(content, document.body);
 }
 
 export interface ConfirmSpec {
