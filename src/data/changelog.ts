@@ -18,11 +18,36 @@ export { CURRENT_VERSION } from "./version";
 
 export const CHANGELOG_HISTORY: ReleaseEntry[] = [
   {
+    version: "4.1.0",
+    title: "Live Telemetry Heartbeat, Auto-Refreshing Registry & Mission Control v2",
+    date: "December 27, 2026",
+    releaseType: "minor",
+    isLatest: true,
+    summary:
+      "Adds a 5-minute active heartbeat for real-time Mission Control presence, 24-hour auto-refresh for the Discord detectable games cache, updated 25,894-game offline baseline, zero-subprocess Windows completion chime, and rebuilt Mission Control admin console.",
+    highlights: [
+      {
+        type: "feat",
+        description:
+          "Added 5-minute anonymous telemetry heartbeat while open so Mission Control displays accurate Active Now counts alongside Orbs, Dead/Inactive cohorts, and diagnostics.",
+      },
+      {
+        type: "fix",
+        description:
+          "Added 24-hour TTL auto-refresh to detectable_games_cache.json and refreshed data/detectable_baseline.json.gz to 25,894 live Discord applications.",
+      },
+      {
+        type: "perf",
+        description:
+          "Added 1-hour circuit breaker for the rate-limited third-party quest aggregator, replaced Windows PowerShell chime with native Win32 MessageBeep, and dropped 4 unused Rust crates.",
+      },
+    ],
+  },
+  {
     version: "4.0.2",
     title: "Stranger Than Heaven Executable & Feed Metadata Fix",
     date: "December 27, 2026",
     releaseType: "patch",
-    isLatest: true,
     summary:
       "Adds Discord's canonical stranger than heaven.exe alongside strangerthanheaven.exe and preserves verified executables and metadata from remote quest feeds.",
     highlights: [

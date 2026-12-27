@@ -880,6 +880,11 @@ export const App: React.FC = () => {
         .catch(() => undefined);
     });
 
+    // Keep live "Active now" presence fresh in Mission Control while the app remains open.
+    const heartbeatTimer = window.setInterval(() => {
+      void sendTelemetryHeartbeat();
+    }, 5 * 60_000);
+
     invoke<boolean>("check_onboarding_accepted")
       .then((accepted) => {
         if (accepted) {
@@ -911,6 +916,9 @@ export const App: React.FC = () => {
         })
         .catch(() => undefined);
     });
+    return () => {
+      window.clearInterval(heartbeatTimer);
+    };
   }, [
     fetchActiveQuests,
     refreshActiveGames,

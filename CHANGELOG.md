@@ -8,6 +8,7 @@ Milestones: `1.0.x` process emulation and IPC foundation · `1.1.x` 25,000+ game
 
 Every release, newest first:
 
+* `4.1.0` (Live Telemetry Heartbeat, Auto-Refreshing Registry & Mission Control v2)
 * `4.0.2` (Stranger Than Heaven Executable & Feed Metadata Fix)
 * `4.0.1` (Background Completion Chime Fix & STRANGER THAN HEAVEN exe)
 * `4.0.0` (Evergreen Quest Patch Feed, New Quest Added & Activity Quests Cleanup)
@@ -97,7 +98,23 @@ Every release, newest first:
 
 ---
 
-## [4.0.2] - 2026-12-27 (Current Release)
+## [4.1.0] - 2026-12-27 (Current Release)
+
+Adds a **5-minute live telemetry heartbeat** connected to the rebuilt **Mission Control Admin** console, **24-hour auto-refresh** for Discord's detectable games cache, an updated **25,894-game** embedded baseline, and a zero-subprocess native Windows completion chime.
+
+### Added
+- **Live presence heartbeat**: Calls `sendTelemetryHeartbeat()` every 5 minutes while open so Mission Control tracks live Active Now, 24h/7d/30d active, dead/inactive cohorts, Orbs, and diagnostics.
+- **Rebuilt Mission Control Admin**: New Orbs & Games economy dashboard, Diagnostics Center, full Quests CRUD with Discord Lookup, deterministic device names + `LQ-XXXX` IDs, and updater parity checks.
+
+### Fixed & Improved
+- **24h detectable cache TTL**: `detectable_games_cache.json` refreshes automatically after 24 hours instead of staying stale indefinitely.
+- **Updated baseline**: Refreshed `data/detectable_baseline.json.gz` to 25,894 live Discord applications.
+- **Native Windows chime**: Replaced `powershell` with direct Win32 `MessageBeep(MB_ICONASTERISK)` FFI.
+- **Dead-feed circuit breaker & cleanup**: Added 1-hour cooldown for `api.discordquest.com`, added `addedAt` support, and removed 4 unused Rust crates (`aes-gcm`, `cbc`, `pbkdf2`, `sha1`).
+
+---
+
+## [4.0.2] - 2026-12-27
 
 Adds Discord's canonical `stranger than heaven.exe` alongside `strangerthanheaven.exe` and fixes remote quest feed parsing so validated executables and community metadata are preserved.
 
