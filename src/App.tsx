@@ -343,6 +343,36 @@ export const App: React.FC = () => {
     return subscribeApprovedUser(setIsApprovedUser);
   }, []);
 
+  // Honor LARP Studio's "Resume active LARP on app launch" preference once on startup.
+  const larpAutoResumedRef = useRef(false);
+  useEffect(() => {
+    if (larpAutoResumedRef.current) return;
+    let enabled = false;
+    try {
+      enabled = localStorage.getItem("lunarquest_larp_autoresume") === "true";
+    } catch {
+      enabled = false;
+    }
+    if (!enabled) return;
+    larpAutoResumedRef.current = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const { buildLarpPayload, loadActiveProfile, readConsoleConsent } = await import("./lib/larp");
+          const profile = loadActiveProfile();
+          if ((profile.platform || "desktop") !== "desktop" && !readConsoleConsent()) {
+            return;
+          }
+          const payload = buildLarpPayload(profile, { activeQuests, preferredSocketSlot });
+          await invoke<string>("set_larp_activity", { payload });
+        } catch {
+          // Discord may not be running at launch; skip silently.
+        }
+      })();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [activeQuests, preferredSocketSlot]);
+
   const canAccessActivityQuests = settings.releaseChannel === "beta" && isApprovedUser;
 
   const runtimeHiddenViews = useMemo<ViewId[]>(() => {
