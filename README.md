@@ -2,15 +2,15 @@
 
 <img src="public/logo.png" width="120" height="120" alt="LunarQuest Emblem" style="border-radius: 26px; box-shadow: 0 10px 30px rgba(0,0,0,0.6);" />
 
-# LunarQuest (Retired / Open Source)
+# LunarQuest (Retired / Source-Only)
 
 > **END OF LIFE NOTICE (v3.0.0):** LunarQuest is **officially retired** as of **v3.0.0** (the final official release for Windows, Linux, and macOS).  
 > The Lunar Org will ship no further official updates or security patches. **Any future updates, builds, or forks come solely from the community — exercise caution and verify source code, SHA-256 checksums, and signatures before installing third-party builds.**  
-> The source code is open-source under the MIT License so anyone can fork it, audit it, and ship their own updates.
+> The source code is **source-available only (All Rights Reserved)** for personal viewing and security auditing. Forking, redistribution, commercial use, and **all AI training/scraping** are strictly prohibited.
 
 [![Release](https://img.shields.io/badge/Release-v4.0.2-black?style=flat-square)](https://github.com/The-Lunar-Org/lunarquest/releases/tag/v4.0.2)
 [![Status](https://img.shields.io/badge/Status-Retired%20%2F%20EOL-red?style=flat-square)](#)
-[![License](https://img.shields.io/badge/License-MIT%20%2B%20No--AI-red?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-Source--Only%20(All%20Rights%20Reserved)-red?style=flat-square)](LICENSE)
 [![No AI](https://img.shields.io/badge/AI%20Training-Prohibited-red?style=flat-square)](AI_POLICY.md)
 [![Forks Welcome](https://img.shields.io/badge/Forks-Welcome-blue?style=flat-square)](CONTRIBUTING.md)
 [![Stack](https://img.shields.io/badge/Stack-Tauri%202%20%2B%20Rust%20%2B%20React%2019-white?style=flat-square)](https://tauri.app)
@@ -57,7 +57,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to configure your own updater key
 
 ## Legal & Documentation
 
-- [LICENSE](LICENSE) — MIT License + No-AI Training Restriction
+- [LICENSE](LICENSE) — Proprietary Source-Available License (All Rights Reserved, No AI)
 - [AI_POLICY.md](AI_POLICY.md) — Strict No-AI Training & Scraping Policy
 - [TERMS.md](TERMS.md) — End-of-Life & As-Is Terms of Use
 - [PRIVACY.md](PRIVACY.md) — Zero-Telemetry Privacy Policy
