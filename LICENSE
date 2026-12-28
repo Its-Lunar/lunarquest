@@ -1,46 +1,58 @@
-MIT License
+LUNARQUEST PROPRIETARY SOURCE-AVAILABLE LICENSE
+(ALL RIGHTS RESERVED — VIEW & AUDIT ONLY — STRICTLY NO AI TRAINING)
 
-Copyright (c) 2026 The Lunar Org
+Copyright (c) 2026 Lunar / The Lunar Org. All Rights Reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+NOTICE: As of this version and all subsequent versions, this repository is
+NO LONGER open-source software. It is published strictly as SOURCE-AVAILABLE
+for human viewing, personal reference, and security auditing ONLY.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. PERMITTED USE (STRICTLY LIMITED)
+   You are granted a limited, revocable, non-exclusive, non-transferable
+   right solely to VIEW and READ the source code in this repository on
+   GitHub for personal, non-commercial inspection and security auditing.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
----
+2. ALL OTHER RIGHTS RESERVED — PROHIBITED USES
+   Without the express prior written permission of the copyright holder,
+   you may NOT:
+   (a) Copy, modify, fork, merge, publish, distribute, sublicense, sell,
+       or create derivative works from this repository or any portion of it.
+   (b) Ship, mirror, re-host, or bundle binaries, packages, or forks.
+   (c) Use this repository for any commercial, enterprise, or paid purpose.
 
-ADDITIONAL RESTRICTION — NO AI TRAINING, SCRAPING, OR AUTOMATED INGESTION
+3. ABSOLUTE PROHIBITION ON AI, ML, AGENTS, AND AUTOMATED INGESTION
+   Under NO circumstances may any source code, documentation, commit
+   history, diffs, issues, pull requests, comments, assets, or metadata
+   from this repository be:
+   (a) Used to train, pre-train, post-train, fine-tune, RLHF, distill,
+       validate, benchmark, or evaluate any artificial intelligence (AI),
+       machine learning (ML), large language model (LLM), or autonomous
+       coding agent — including, without limitation, Claude, Codex, GPT,
+       Gemini, GitHub Copilot, Llama, Mistral, DeepSeek, or any other
+       commercial, open-weight, internal, or academic model/agent.
+   (b) Indexed into any RAG system, vector database, embedding store,
+       context cache, or synthetic data generation pipeline.
+   (c) Included in any dataset, corpus, scraping archive, or data-licensing
+       marketplace (including Aribase, DataFactor, or any similar broker).
+   (d) Scraped, crawled, mirrored, or bulk-downloaded by automated bots
+       or agents for any purpose whatsoever.
 
-Notwithstanding the MIT License terms above, for this version and all
-subsequent versions of this repository, the copyright holder expressly
-PROHIBITS the use of any source code, documentation, commit history,
-issues, pull requests, comments, assets, or other content in this
-repository for:
+4. TERMINATION & ENFORCEMENT
+   Any violation of Sections 2 or 3 IMMEDIATELY and AUTOMATICALLY terminates
+   any permission granted under this License. The copyright holder reserves
+   ALL legal remedies available under applicable copyright, contract, and
+   computer-access laws, including injunctive relief, takedown notices
+   (DMCA or equivalent), and monetary damages for unauthorized use,
+   redistribution, or AI dataset ingestion.
 
-  1. Training, pre-training, fine-tuning, reinforcement learning, or
-     distilling any artificial intelligence (AI), machine learning (ML),
-     or large language model (LLM) — including, without limitation,
-     Claude, Codex, GPT, Gemini, GitHub Copilot, Llama, Mistral,
-     DeepSeek, or any other commercial, open-weight, or research model.
-  2. Inclusion in any AI/ML training dataset, benchmark, evaluation
-     suite, or automated data-licensing marketplace (such as Aribase
-     or similar services).
-  3. Automated scraping, bulk indexing, or redistribution for AI/ML
-     ingestion purposes.
+5. NO WARRANTY
+   THIS SOFTWARE AND SOURCE CODE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF
+   ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+   OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+   IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES,
+   OR OTHER LIABILITY ARISING FROM OR IN CONNECTION WITH THIS REPOSITORY.
 
-Any AI training, scraping, or dataset-inclusion rights require the
-express prior written permission of the copyright holder.
-(Note: This restriction does not retroactively revoke rights already
-lawfully obtained under earlier pure-MIT commits.)
+6. PRIOR COMMITS
+   This license governs this version and all future versions and does not
+   retroactively revoke rights already lawfully acquired by third parties
+   under earlier MIT-licensed commits prior to this change.
