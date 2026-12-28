@@ -19,3 +19,28 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+---
+
+ADDITIONAL RESTRICTION — NO AI TRAINING, SCRAPING, OR AUTOMATED INGESTION
+
+Notwithstanding the MIT License terms above, for this version and all
+subsequent versions of this repository, the copyright holder expressly
+PROHIBITS the use of any source code, documentation, commit history,
+issues, pull requests, comments, assets, or other content in this
+repository for:
+
+  1. Training, pre-training, fine-tuning, reinforcement learning, or
+     distilling any artificial intelligence (AI), machine learning (ML),
+     or large language model (LLM) — including, without limitation,
+     Claude, Codex, GPT, Gemini, GitHub Copilot, Llama, Mistral,
+     DeepSeek, or any other commercial, open-weight, or research model.
+  2. Inclusion in any AI/ML training dataset, benchmark, evaluation
+     suite, or automated data-licensing marketplace (such as Aribase
+     or similar services).
+  3. Automated scraping, bulk indexing, or redistribution for AI/ML
+     ingestion purposes.
+
+Any AI training, scraping, or dataset-inclusion rights require the
+express prior written permission of the copyright holder.
+(Note: This restriction does not retroactively revoke rights already
+lawfully obtained under earlier pure-MIT commits.)
