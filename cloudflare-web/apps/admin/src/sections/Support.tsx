@@ -223,7 +223,21 @@ export default function Support() {
                 </td>
                 <td className="px-3 py-2.5"><span className="rounded-md border border-line-2 bg-panel-2/60 px-2 py-1 font-mono text-[10.5px] text-ink-2">{request.ticket_id}</span></td>
                 <td className="px-3 py-2.5">
-                  <Pill tone={request.type === "game_request" ? "info" : "danger"}>{request.type === "game_request" ? "Game request" : "Bug report"}</Pill>
+                  <Pill
+                    tone={
+                      request.type === "game_request"
+                        ? "info"
+                        : request.type === "appeal"
+                        ? "warn"
+                        : "danger"
+                    }
+                  >
+                    {request.type === "game_request"
+                      ? "Game request"
+                      : request.type === "appeal"
+                      ? "Ban appeal"
+                      : "Bug report"}
+                  </Pill>
                 </td>
                 <td className="px-3 py-2.5">
                   <div className="font-medium">{request.title || "Untitled report"}</div>
@@ -254,7 +268,21 @@ export default function Support() {
         {detail.data && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-              <Pill tone={detail.data.ticket.type === "game_request" ? "info" : "danger"}>{detail.data.ticket.type === "game_request" ? "Missing game request" : "Bug report"}</Pill>
+              <Pill
+                tone={
+                  detail.data.ticket.type === "game_request"
+                    ? "info"
+                    : detail.data.ticket.type === "appeal"
+                    ? "warn"
+                    : "danger"
+                }
+              >
+                {detail.data.ticket.type === "game_request"
+                  ? "Missing game request"
+                  : detail.data.ticket.type === "appeal"
+                  ? "Ban appeal"
+                  : "Bug report"}
+              </Pill>
               <Pill tone={statusTone(detail.data.ticket.status)}>{detail.data.ticket.status}</Pill>
               <span className="flex-1" />
               <Button small variant="ghost" onClick={() => setStatusMutation.mutate({ ids: [detail.data!.ticket.id], next: "triaged" })}>Mark Triaged</Button>

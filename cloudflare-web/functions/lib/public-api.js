@@ -931,6 +931,52 @@ export async function handlePublicApi(ctx) {
     return jsonResponse({ success: true, ...challenge }, 200, origin);
   }
 
+  if (path === "support/status" && method === "GET") {
+    const ipHash = ctx.ipHash;
+    if (!(await checkRateLimit(db, ipHash, "support_status", 60, 3600))) {
+      return jsonResponse({ success: false, error: "Rate limit exceeded." }, 429, origin);
+    }
+    const ticketId = cleanText(url.searchParams.get("ticketId"), 40).toUpperCase();
+    if (!/^LQ-[A-Z0-9]{4,16}-[A-Z0-9]{4,8}$/.test(ticketId)) {
+      return jsonResponse(
+        { success: false, error: "Enter a valid ticket ID (e.g. LQ-MY7LMDN9-3CCF)." },
+        400,
+        origin
+      );
+    }
+    const row = await db
+      .prepare(
+        `SELECT sr.ticket_id, sr.type, sr.title, sr.status, sr.created_at, sr.updated_at,
+                (SELECT COUNT(*) FROM support_attachments a WHERE a.ticket_id = sr.ticket_id) AS attachment_count
+           FROM support_requests sr
+          WHERE sr.ticket_id = ?
+          LIMIT 1`
+      )
+      .bind(ticketId)
+      .first();
+    if (!row) {
+      return jsonResponse({ success: false, error: "Ticket not found." }, 404, origin);
+    }
+    const res = jsonResponse(
+      {
+        success: true,
+        ticket: {
+          ticketId: row.ticket_id,
+          type: row.type,
+          title: row.title,
+          status: row.status,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          attachmentCount: Number(row.attachment_count || 0),
+        },
+      },
+      200,
+      origin
+    );
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  }
+
   if (path === "reports" && method === "POST") {
     const ipHash = ctx.ipHash;
     if (!(await checkRateLimit(db, ipHash, "reports", 5, 3600))) {
@@ -1017,7 +1063,12 @@ export async function handlePublicApi(ctx) {
     const now = nowIso();
     const id = `sup_${crypto.randomUUID()}`;
     const ticketId = `LQ-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
-    const type = payload?.type === "game_request" ? "game_request" : "bug_report";
+    const type =
+      payload?.type === "game_request"
+        ? "game_request"
+        : payload?.type === "appeal"
+        ? "appeal"
+        : "bug_report";
     const title = cleanText(payload?.title, 90) || "Untitled report";
     const description = cleanText(payload?.description, 1500) || "No description provided.";
     const contact = cleanText(payload?.contact, 80);

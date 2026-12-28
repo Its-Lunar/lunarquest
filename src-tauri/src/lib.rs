@@ -1953,6 +1953,7 @@ async fn submit_in_app_report(
     let mut delivered = false;
     let mut attachments_stored = 0u32;
     let mut remote_ticket: Option<String> = None;
+    let mut remote_error: Option<String> = None;
     let has_attachments = report_payload
         .get("attachments")
         .and_then(|value| value.as_array())
@@ -1977,7 +1978,8 @@ async fn submit_in_app_report(
             .send()
             .await
         {
-            if response.status().is_success() {
+            let status = response.status();
+            if status.is_success() {
                 dispatched = true;
                 // Prefer the edge-issued ticket id so the id shown to the user matches the
                 // one visible in Mission Control; fall back to the local id if absent.
@@ -1996,6 +1998,26 @@ async fn submit_in_app_report(
                         .unwrap_or(0)
                         .min(MAX_REPORT_ATTACHMENTS as u64) as u32;
                 }
+            } else {
+                let server_msg = response
+                    .json::<serde_json::Value>()
+                    .await
+                    .ok()
+                    .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(|s| s.to_string()));
+                remote_error = Some(match status.as_u16() {
+                    429 => server_msg.unwrap_or_else(|| {
+                        "Rate limit reached. Please wait before submitting another report.".to_string()
+                    }),
+                    403 => server_msg.unwrap_or_else(|| {
+                        "Submission blocked or verification failed. Please try again.".to_string()
+                    }),
+                    503 => server_msg.unwrap_or_else(|| {
+                        "Support queue is temporarily unavailable. Please try again later.".to_string()
+                    }),
+                    _ => server_msg.unwrap_or_else(|| {
+                        format!("Support desk returned HTTP {}.", status.as_u16())
+                    }),
+                });
             }
         }
     }
@@ -2006,12 +2028,80 @@ async fn submit_in_app_report(
             delivered,
             attachments_stored,
         })
+    } else if let Some(msg) = remote_error {
+        Err(msg)
     } else {
         Err(format!(
             "Support desk unreachable. Report {} was saved locally.",
             ticket_id
         ))
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TicketStatusInfo {
+    ticket_id: String,
+    #[serde(rename = "type")]
+    ticket_type: String,
+    title: String,
+    status: String,
+    created_at: String,
+    updated_at: String,
+    attachment_count: u32,
+}
+
+#[tauri::command]
+async fn check_ticket_status(ticket_id: String) -> Result<TicketStatusInfo, String> {
+    let cleaned = ticket_id.trim().to_ascii_uppercase();
+    let valid_format = cleaned.starts_with("LQ-")
+        && cleaned.len() >= 12
+        && cleaned.len() <= 32
+        && cleaned
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if !valid_format {
+        return Err("Enter a valid ticket ID (e.g. LQ-MY7LMDN9-3CCF).".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("LunarQuest-Desktop-App/", env!("CARGO_PKG_VERSION")))
+        .redirect(reqwest::redirect::Policy::none())
+        .https_only(true)
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .map_err(|_| "Could not initialize HTTP client.".to_string())?;
+
+    let url = format!(
+        "https://lunarquest.pages.dev/api/support/status?ticketId={}",
+        cleaned
+    );
+    let response = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|_| "Could not reach support desk. Check your connection.".to_string())?;
+
+    let status = response.status();
+    let body: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|_| "Unexpected response from support desk.".to_string())?;
+
+    if !status.is_success() {
+        let msg = body
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Ticket not found.")
+            .to_string();
+        return Err(msg);
+    }
+
+    let ticket = body
+        .get("ticket")
+        .ok_or_else(|| "Ticket payload missing.".to_string())?;
+    serde_json::from_value::<TicketStatusInfo>(ticket.clone())
+        .map_err(|_| "Could not parse ticket status.".to_string())
 }
 
 #[tauri::command]
@@ -3328,6 +3418,7 @@ pub fn run() {
             fetch_active_quests,
             fetch_game_icon_from_discord,
             submit_in_app_report,
+            check_ticket_status,
             check_onboarding_accepted,
             save_onboarding_accepted,
             prepare_for_update,

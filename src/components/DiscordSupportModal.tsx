@@ -14,6 +14,8 @@ import {
   Inbox,
   MessageSquare,
   Plus,
+  RefreshCw,
+  Search,
   Send,
   ShieldAlert,
   X,
@@ -40,6 +42,62 @@ interface SupportReceipt {
   attachmentsStored?: number;
 }
 
+interface RecentTicket {
+  ticketId: string;
+  title: string;
+  type: string;
+  createdAt: string;
+}
+
+interface TrackedTicketStatus {
+  ticketId: string;
+  type: string;
+  title: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  attachmentCount: number;
+}
+
+const RECENT_TICKETS_KEY = "lunarquest_recent_tickets_v1";
+
+function loadRecentTickets(): RecentTicket[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_TICKETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is RecentTicket => Boolean(item && typeof item.ticketId === "string"))
+      .slice(0, 10);
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentTicket(entry: RecentTicket): RecentTicket[] {
+  const next = [entry, ...loadRecentTickets().filter((t) => t.ticketId !== entry.ticketId)].slice(0, 10);
+  try {
+    window.localStorage.setItem(RECENT_TICKETS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota/privacy failures.
+  }
+  return next;
+}
+
+function ticketTypeLabel(type: string): string {
+  if (type === "game_request") return "Game request";
+  if (type === "appeal") return "Ban appeal";
+  return "Bug report";
+}
+
+function ticketStatusClass(status: string): string {
+  if (status === "resolved") return "text-[var(--success)] border-[color-mix(in_srgb,var(--success)_40%,transparent)] bg-[color-mix(in_srgb,var(--success)_10%,transparent)]";
+  if (status === "triaged") return "text-[var(--accent)] border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]";
+  if (status === "spam") return "text-[var(--warning)] border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)]";
+  return "text-[var(--text-primary)] border-[var(--border-strong)] bg-[var(--surface-sunken)]";
+}
+
 interface DiscordSupportModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -60,10 +118,12 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
   diagnostics,
 }) => {
   const [reportType, setReportType] = useState<"game_request" | "bug_report" | "appeal">(initialType);
+  const [modalMode, setModalMode] = useState<"submit" | "track">("submit");
 
   useEffect(() => {
     if (isOpen && initialType) {
       setReportType(initialType);
+      setModalMode("submit");
     }
   }, [isOpen, initialType]);
   const [title, setTitle] = useState("");
@@ -93,8 +153,14 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
   const [copiedTicket, setCopiedTicket] = useState(false);
   const [offline, setOffline] = useState(false);
   const [offlineReason, setOfflineReason] = useState("");
+  const [submitError, setSubmitError] = useState("");
   const [diagnosticsState, setDiagnosticsState] = useState<"idle" | "working" | "done" | "error">("idle");
   const [diagnosticsMessage, setDiagnosticsMessage] = useState("");
+  const [recentTickets, setRecentTickets] = useState<RecentTicket[]>(() => loadRecentTickets());
+  const [trackInput, setTrackInput] = useState("");
+  const [tracking, setTracking] = useState(false);
+  const [trackError, setTrackError] = useState("");
+  const [trackedTicket, setTrackedTicket] = useState<TrackedTicketStatus | null>(null);
 
   const serverId = "1571178119367491625";
   const botId = "1571213717633237003";
@@ -169,6 +235,7 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
 
     setIsSubmitting(true);
     setOffline(false);
+    setSubmitError("");
     try {
       const includeDiagnostics = (reportType === "bug_report" || reportType === "appeal") && attachDiagnostics && Boolean(diagnostics);
       const receipt = await invoke<SupportReceipt>("submit_in_app_report", {
@@ -188,13 +255,45 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
         releaseChannel: diagnostics?.channel === "beta" ? "beta" : "stable",
       });
       setSubmittedTicket(receipt);
+      if (receipt.ticketId && receipt.ticketId.startsWith("LQ-")) {
+        setRecentTickets(
+          saveRecentTicket({
+            ticketId: receipt.ticketId,
+            title: title.trim(),
+            type: reportType,
+            createdAt: new Date().toISOString(),
+          })
+        );
+      }
     } catch (error) {
-      // Never invent a ticket: if the desk is retired, the report is already stored locally and
-      // the user gets a real self-service path instead.
-      setOffline(true);
-      setOfflineReason(toErrorMessage(error));
+      const message = toErrorMessage(error);
+      // Only show the "Support desk unreachable" screen for actual connectivity/offline errors.
+      // Cooldown, rate-limit, and validation errors stay inline on the form.
+      if (/unreachable|network|timed out|connection/i.test(message)) {
+        setOffline(true);
+        setOfflineReason(message);
+      } else {
+        setSubmitError(message);
+      }
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const lookupTicket = async (overrideId?: string) => {
+    const id = (overrideId ?? trackInput).trim().toUpperCase();
+    if (!id) return;
+    setTrackInput(id);
+    setTracking(true);
+    setTrackError("");
+    try {
+      const info = await invoke<TrackedTicketStatus>("check_ticket_status", { ticketId: id });
+      setTrackedTicket(info);
+    } catch (error) {
+      setTrackedTicket(null);
+      setTrackError(toErrorMessage(error));
+    } finally {
+      setTracking(false);
     }
   };
 
@@ -226,6 +325,7 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
     setSubmittedTicket(null);
     setOffline(false);
     setOfflineReason("");
+    setSubmitError("");
     setDiagnosticsState("idle");
     setDiagnosticsMessage("");
     for (const attachment of attachments) revokeScreenshot(attachment.previewUrl);
@@ -246,19 +346,25 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
         if (!open) onClose();
       }}
       title={
-        reportType === "appeal"
+        modalMode === "track"
+          ? "Track ticket"
+          : reportType === "appeal"
           ? "Sanction appeal"
           : reportType === "bug_report"
           ? "Report an issue"
           : "Report & game request"
       }
       description={
-        reportType === "appeal"
+        modalMode === "track"
+          ? "Check live triage status using your LQ ticket reference."
+          : reportType === "appeal"
           ? "Submit an administrative review or ban appeal directly to the moderation team."
           : "Dispatch a report directly to the Lunar support desk."
       }
       icon={
-        reportType === "appeal" ? (
+        modalMode === "track" ? (
+          <Search className="h-4 w-4" />
+        ) : reportType === "appeal" ? (
           <ShieldAlert className="h-4 w-4 text-red-400" />
         ) : (
           <MessageSquare className="h-4 w-4" />
@@ -266,7 +372,12 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
       }
       size="md"
       footer={
-        submittedTicket ? (
+        modalMode === "track" ? (
+          <DialogActions
+            secondary={<Button variant="ghost" onClick={() => setModalMode("submit")}>New report</Button>}
+            primary={<Button variant="primary" onClick={onClose}>Done</Button>}
+          />
+        ) : submittedTicket ? (
           <DialogActions
             secondary={<Button onClick={resetForm}>Submit another</Button>}
             primary={<Button variant="primary" onClick={onClose}>Done</Button>}
@@ -324,7 +435,129 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
         )
       }
     >
-      {submittedTicket ? (
+      {modalMode === "track" ? (
+        <div className="space-y-4 py-1">
+          <SegmentedControl
+            ariaLabel="Support mode"
+            value={modalMode}
+            onChange={(value) => setModalMode(value as "submit" | "track")}
+            className="w-full"
+            options={[
+              { value: "submit", label: "New report", icon: <MessageSquare className="h-3.5 w-3.5" /> },
+              { value: "track", label: "Track ticket", icon: <Search className="h-3.5 w-3.5" /> },
+            ]}
+          />
+
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void lookupTicket();
+            }}
+            className="flex items-end gap-2"
+          >
+            <div className="min-w-0 flex-1">
+              <Field label="Ticket reference">
+                <Input
+                  initialFocus
+                  value={trackInput}
+                  onChange={(event) => setTrackInput(event.target.value.toUpperCase())}
+                  placeholder="LQ-MY7LMDN9-3CCF"
+                  className="font-mono uppercase"
+                />
+              </Field>
+            </div>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={tracking}
+              disabled={!trackInput.trim()}
+              icon={<Search className="h-3.5 w-3.5" />}
+            >
+              Check
+            </Button>
+          </form>
+
+          {trackError && (
+            <p
+              role="alert"
+              className="rounded-[var(--control-radius)] border border-[color-mix(in_srgb,var(--warning)_35%,var(--border-subtle))] bg-[color-mix(in_srgb,var(--warning)_8%,var(--surface-sunken))] px-3 py-2 font-mono text-[10px] text-[var(--warning)]"
+            >
+              {trackError}
+            </p>
+          )}
+
+          {trackedTicket && (
+            <div className="space-y-2.5 rounded-[var(--control-radius)] border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-semibold text-[var(--text-primary)]">
+                  {trackedTicket.ticketId}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-[var(--text-secondary)]">
+                    {ticketTypeLabel(trackedTicket.type)}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider ${ticketStatusClass(
+                      trackedTicket.status
+                    )}`}
+                  >
+                    {trackedTicket.status}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Refresh ticket status"
+                    onClick={() => void lookupTicket(trackedTicket.ticketId)}
+                    className="rounded p-1 text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)]"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${tracking ? "animate-spin" : ""}`} />
+                  </button>
+                </div>
+              </div>
+              <div className="text-[12px] font-medium text-[var(--text-primary)]">{trackedTicket.title}</div>
+              <div className="grid grid-cols-2 gap-2 border-t border-[var(--border-subtle)] pt-2 font-mono text-[9px] text-[var(--text-tertiary)]">
+                <div>
+                  <span className="block uppercase">Submitted</span>
+                  <span className="text-[var(--text-secondary)]">
+                    {new Date(trackedTicket.createdAt).toLocaleString()}
+                  </span>
+                </div>
+                <div>
+                  <span className="block uppercase">Last update</span>
+                  <span className="text-[var(--text-secondary)]">
+                    {new Date(trackedTicket.updatedAt).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+              {trackedTicket.attachmentCount > 0 && (
+                <div className="font-mono text-[9px] text-[var(--text-tertiary)]">
+                  {trackedTicket.attachmentCount} screenshot{trackedTicket.attachmentCount === 1 ? "" : "s"} attached
+                </div>
+              )}
+            </div>
+          )}
+
+          {recentTickets.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="font-mono text-[9px] uppercase tracking-wider text-[var(--text-tertiary)]">
+                Recent tickets on this device
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {recentTickets.map((item) => (
+                  <button
+                    key={item.ticketId}
+                    type="button"
+                    onClick={() => void lookupTicket(item.ticketId)}
+                    className="rounded-[var(--control-radius)] border border-[var(--border-subtle)] bg-[var(--surface-sunken)] px-2.5 py-1 font-mono text-[9.5px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                    title={`${ticketTypeLabel(item.type)} · ${item.title}`}
+                  >
+                    {item.ticketId}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : submittedTicket ? (
         <div className="space-y-3 py-1 text-center">
           <div
             className={`mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-sunken)] ${
@@ -365,6 +598,20 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
               {submittedTicket.attachmentsStored === 1 ? "" : "s"} attached
             </p>
           )}
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const id = submittedTicket.ticketId;
+                setModalMode("track");
+                void lookupTicket(id);
+              }}
+              className="mx-auto flex items-center gap-1 text-[9.5px] text-[var(--accent)] transition-colors hover:opacity-80"
+            >
+              <Search className="h-3 w-3" />
+              Track this ticket
+            </button>
+          </div>
           {!submittedTicket.delivered && (
             <button
               type="button"
@@ -437,6 +684,29 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
         </div>
       ) : (
         <form id="support-form" onSubmit={handleSubmit} onPaste={handlePaste} className="space-y-4">
+          <SegmentedControl
+            ariaLabel="Support mode"
+            value={modalMode}
+            onChange={(value) => {
+              setSubmitError("");
+              setModalMode(value as "submit" | "track");
+            }}
+            className="w-full"
+            options={[
+              { value: "submit", label: "New report", icon: <MessageSquare className="h-3.5 w-3.5" /> },
+              { value: "track", label: "Track ticket", icon: <Search className="h-3.5 w-3.5" /> },
+            ]}
+          />
+
+          {submitError && (
+            <p
+              role="alert"
+              className="rounded-[var(--control-radius)] border border-[color-mix(in_srgb,var(--warning)_35%,var(--border-subtle))] bg-[color-mix(in_srgb,var(--warning)_8%,var(--surface-sunken))] px-3 py-2 font-mono text-[10px] leading-4 text-[var(--warning)]"
+            >
+              {submitError}
+            </p>
+          )}
+
           <SegmentedControl
             ariaLabel="Report type"
             value={reportType}
