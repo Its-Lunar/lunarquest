@@ -8,6 +8,7 @@ Milestones: `1.0.x` process emulation and IPC foundation · `1.1.x` 25,000+ game
 
 Every release, newest first:
 
+* `4.1.1` (Support Ticket Tracker, One Device One Account & Console Quest Handling)
 * `4.1.0` (Live Telemetry Heartbeat, Auto-Refreshing Registry & Mission Control v2)
 * `4.0.2` (Stranger Than Heaven Executable & Feed Metadata Fix)
 * `4.0.1` (Background Completion Chime Fix & STRANGER THAN HEAVEN exe)
@@ -98,7 +99,20 @@ Every release, newest first:
 
 ---
 
-## [4.1.0] - 2026-12-27 (Current Release)
+## [4.1.1] - 2026-12-28 (Current Release)
+
+Adds a **Track ticket** section inside the Support modal backed by read-only `GET /api/support/status`, fixes misleading unreachable errors during the report cooldown, preserves **Ban appeal** tickets end-to-end, enforces **One Device = One Account** via OS machine-id canonical hashing, and labels **console-only** Discord quests honestly.
+
+### Added
+- **Track ticket section**: Check live status (`open`, `triaged`, `resolved`, `spam`), type, and timestamps for any `LQ-...` ticket inside the Support modal, with recent local ticket history and one-click refresh.
+- **One Device = One Account**: Added `get_canonical_device_id` using domain-separated SHA-256 of the OS machine ID so reinstalls or multiple copies map back to the same device identity.
+
+### Fixed & Improved
+- **Support error handling**: Kept 30-second cooldown, rate-limit (`429`), `403`, and `503` errors inline on the form instead of showing "Support desk unreachable".
+- **Appeal ticket parity**: Preserved `appeal` in `public-api.js` and added `Ban appeal` badges in Mission Control Admin.
+- **Console-only quests**: Preserved `PLAY_ON_XBOX` / `PLAY_ON_PLAYSTATION` / `CONSOLE` quests as `taskType: "console"` with a clear `Console Only` badge and explanation note.
+
+## [4.1.0] - 2026-12-27
 
 Adds a **5-minute live telemetry heartbeat** connected to the rebuilt **Mission Control Admin** console, **24-hour auto-refresh** for Discord's detectable games cache, an updated **25,894-game** embedded baseline, and a zero-subprocess native Windows completion chime.
 

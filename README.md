@@ -8,7 +8,7 @@
 > The Lunar Org will ship no further official updates or security patches. **Any future updates, builds, or forks come solely from the community — exercise caution and verify source code, SHA-256 checksums, and signatures before installing third-party builds.**  
 > The source code is **source-available only (All Rights Reserved)** for personal viewing and security auditing. Forking, redistribution, commercial use, and **all AI training/scraping** are strictly prohibited.
 
-[![Release](https://img.shields.io/badge/Release-v4.0.2-black?style=flat-square)](https://github.com/The-Lunar-Org/lunarquest/releases/tag/v4.0.2)
+[![Release](https://img.shields.io/badge/Release-v4.1.1-black?style=flat-square)](https://github.com/The-Lunar-Org/lunarquest/releases/tag/v4.1.1)
 [![Status](https://img.shields.io/badge/Status-Retired%20%2F%20EOL-red?style=flat-square)](#)
 [![License](https://img.shields.io/badge/License-Source--Only%20(All%20Rights%20Reserved)-red?style=flat-square)](LICENSE)
 [![No AI](https://img.shields.io/badge/AI%20Training-Prohibited-red?style=flat-square)](AI_POLICY.md)
@@ -19,7 +19,7 @@
 
 ---
 
-## Downloads (v4.0.2 Release)
+## Downloads (v4.1.1 Release)
 
 Final official installers for **Windows**, **Linux**, and **macOS** are published via GitHub Actions on the [v3.0.0 Release](https://github.com/The-Lunar-Org/lunarquest/releases/tag/v3.0.0).
 

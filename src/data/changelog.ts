@@ -18,11 +18,41 @@ export { CURRENT_VERSION } from "./version";
 
 export const CHANGELOG_HISTORY: ReleaseEntry[] = [
   {
+    version: "4.1.1",
+    title: "Support Ticket Tracker, One Device One Account & Console Quest Handling",
+    date: "December 28, 2026",
+    releaseType: "patch",
+    isLatest: true,
+    summary:
+      "Adds live ticket status tracking inside the Support modal, fixes misleading unreachable errors on report cooldowns, preserves appeal tickets, enforces one canonical account per physical device, and labels console-only Discord quests honestly.",
+    highlights: [
+      {
+        type: "feat",
+        description:
+          "Added Track ticket mode inside the Support modal backed by read-only GET /api/support/status with recent local ticket history and one-click refresh.",
+      },
+      {
+        type: "fix",
+        description:
+          "Fixed Support modal showing 'Support desk unreachable' during the 30-second cooldown or HTTP 429/403/503 responses; errors now display cleanly inline, and appeal tickets are preserved end-to-end.",
+      },
+      {
+        type: "feat",
+        description:
+          "Added One Device = One Account via OS machine-id canonical hashing (get_canonical_device_id) so reinstalls map back to the same device identity.",
+      },
+      {
+        type: "ui",
+        description:
+          "Preserved console-only Discord quests as taskType: 'console' with a clear Console Only badge and explanation note instead of showing non-functional desktop runners.",
+      },
+    ],
+  },
+  {
     version: "4.1.0",
     title: "Live Telemetry Heartbeat, Auto-Refreshing Registry & Mission Control v2",
     date: "December 27, 2026",
     releaseType: "minor",
-    isLatest: true,
     summary:
       "Adds a 5-minute active heartbeat for real-time Mission Control presence, 24-hour auto-refresh for the Discord detectable games cache, updated 25,894-game offline baseline, zero-subprocess Windows completion chime, and rebuilt Mission Control admin console.",
     highlights: [
