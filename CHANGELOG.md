@@ -8,6 +8,7 @@ Milestones: `1.0.x` process emulation and IPC foundation · `1.1.x` 25,000+ game
 
 Every release, newest first:
 
+* `4.1.2` (LARP Studio Rebuild & Live Presence Sync)
 * `4.1.1` (Support Ticket Tracker, One Device One Account & Console Quest Handling)
 * `4.1.0` (Live Telemetry Heartbeat, Auto-Refreshing Registry & Mission Control v2)
 * `4.0.2` (Stranger Than Heaven Executable & Feed Metadata Fix)
@@ -99,7 +100,19 @@ Every release, newest first:
 
 ---
 
-## [4.1.1] - 2026-12-28 (Current Release)
+## [4.1.2] - 2026-12-29 (Current Release)
+
+Rebuilds **LARP Studio** into a clean modular **Presence Studio** with `Compose`, contextual `Valorant`, and searchable `Vault` tabs, **Live · Synced** vs **Unsaved changes** feedback, working **auto-resume on launch**, inline `https://` validation, and one-click **Copy JSON**.
+
+### Added
+- **Live sync feedback & Auto-apply**: Primary button flips between `Broadcast LARP`, `Update presence`, and `Live · Synced`, plus an optional debounced Auto-apply toggle.
+- **Searchable Loadout Vault**: Explicit Load / Duplicate / Delete buttons with inline confirmation and schema-validated JSON import/export.
+
+### Fixed & Improved
+- **Modular architecture**: Split the 2,750-line monolith into `src/lib/larp.ts` and `src/components/larp/*` with zero breaking changes to saved loadouts or Rust IPC commands.
+- **Auto-resume & simulation fixes**: Wired `lunarquest_larp_autoresume` on app startup (respecting console consent), moved Valorant simulation/polling into a ref-backed hook, and guarded `prefillGame` against duplicate toasts.
+
+## [4.1.1] - 2026-12-28
 
 Adds a **Track ticket** section inside the Support modal backed by read-only `GET /api/support/status`, fixes misleading unreachable errors during the report cooldown, preserves **Ban appeal** tickets end-to-end, enforces **One Device = One Account** via OS machine-id canonical hashing, and labels **console-only** Discord quests honestly.
 

@@ -18,11 +18,36 @@ export { CURRENT_VERSION } from "./version";
 
 export const CHANGELOG_HISTORY: ReleaseEntry[] = [
   {
+    version: "4.1.2",
+    title: "LARP Studio Rebuild & Live Presence Sync",
+    date: "December 29, 2026",
+    releaseType: "patch",
+    isLatest: true,
+    summary:
+      "Rebuilds LARP Studio into a clean modular architecture with Compose, contextual Valorant, and searchable Vault tabs, live-vs-dirty broadcast feedback, working auto-resume on launch, inline URL validation, and Copy JSON.",
+    highlights: [
+      {
+        type: "arch",
+        description:
+          "Split the 2,750-line LarpStudio.tsx monolith into src/lib/larp.ts and focused modules under src/components/larp/ with zero breaking changes to saved loadouts or IPC contracts.",
+      },
+      {
+        type: "fix",
+        description:
+          "Wired 'Resume active LARP on app launch' in App.tsx (respecting console consent), eliminated stale closures and impure IPC calls inside state updaters, and prevented duplicate prefill toasts.",
+      },
+      {
+        type: "feat",
+        description:
+          "Added Live · Synced vs Unsaved changes badge, Update presence CTA, optional debounced Auto-apply toggle, searchable Loadout Vault with explicit actions, inline https:// validation, and Copy JSON.",
+      },
+    ],
+  },
+  {
     version: "4.1.1",
     title: "Support Ticket Tracker, One Device One Account & Console Quest Handling",
     date: "December 28, 2026",
     releaseType: "patch",
-    isLatest: true,
     summary:
       "Adds live ticket status tracking inside the Support modal, fixes misleading unreachable errors on report cooldowns, preserves appeal tickets, enforces one canonical account per physical device, and labels console-only Discord quests honestly.",
     highlights: [
