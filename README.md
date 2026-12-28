@@ -10,7 +10,8 @@
 
 [![Release](https://img.shields.io/badge/Release-v4.0.2-black?style=flat-square)](https://github.com/The-Lunar-Org/lunarquest/releases/tag/v4.0.2)
 [![Status](https://img.shields.io/badge/Status-Retired%20%2F%20EOL-red?style=flat-square)](#)
-[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT%20%2B%20No--AI-red?style=flat-square)](LICENSE)
+[![No AI](https://img.shields.io/badge/AI%20Training-Prohibited-red?style=flat-square)](AI_POLICY.md)
 [![Forks Welcome](https://img.shields.io/badge/Forks-Welcome-blue?style=flat-square)](CONTRIBUTING.md)
 [![Stack](https://img.shields.io/badge/Stack-Tauri%202%20%2B%20Rust%20%2B%20React%2019-white?style=flat-square)](https://tauri.app)
 
@@ -49,9 +50,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to configure your own updater key
 
 ---
 
+
+> **NO AI TRAINING NOTICE:** This repository is strictly **prohibited** from being used to train, fine-tune, evaluate, or scrape for any AI/ML model (including **Claude**, **Codex**, **GPT**, **Gemini**, **Copilot**, or any other AI system or data marketplace). See [AI_POLICY.md](AI_POLICY.md) and [LICENSE](LICENSE).
+
+---
+
 ## Legal & Documentation
 
-- [LICENSE](LICENSE) — MIT Open-Source License
+- [LICENSE](LICENSE) — MIT License + No-AI Training Restriction
+- [AI_POLICY.md](AI_POLICY.md) — Strict No-AI Training & Scraping Policy
 - [TERMS.md](TERMS.md) — End-of-Life & As-Is Terms of Use
 - [PRIVACY.md](PRIVACY.md) — Zero-Telemetry Privacy Policy
 - [SECURITY.md](SECURITY.md) — End-of-Life Security Policy
