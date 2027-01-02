@@ -261,6 +261,7 @@ export interface OverviewResponse {
     openFlags?: number;
     campaigns: number;
     liveCampaigns?: number;
+    expiredLiveCampaigns?: number;
   };
   trends: TrendPoint[];
 }
@@ -322,13 +323,15 @@ export interface DiagnosticsResponse {
 
 export interface GitHubTelemetryResponse {
   success: boolean;
+  status?: "ok" | "rate_limited" | "unavailable";
+  error?: string | null;
   repo: {
     fullName: string;
     url: string;
-    stars: number;
-    forks: number;
-    watchers: number;
-    openIssues: number;
+    stars: number | null;
+    forks: number | null;
+    watchers: number | null;
+    openIssues: number | null;
     license: string;
     pushedAt: string | null;
     isPrivate: boolean;

@@ -91,7 +91,7 @@ export default function Overview({
           ]}
         />
         <Pill tone={data?.latencyMs && data.latencyMs > 400 ? "warn" : "ok"}>
-          D1 {data?.latencyMs ?? "—"} ms
+          Batch {data?.latencyMs ?? "—"} ms
         </Pill>
       </SectionHeader>
 
@@ -119,7 +119,7 @@ export default function Overview({
         <MetricCell
           label="Dead / Inactive (30d+)"
           value={fmt(deadTotal)}
-          sub={`${fmt(users?.inactive30to60 ?? 0)} 30–60d · ${fmt(users?.inactive60to90 ?? 0)} 60–90d · ${fmt(users?.dead90Plus ?? 0)} 90d+`}
+          sub={`${fmt(users?.inactive30to60 ?? 0)} 30–60d · ${fmt(users?.inactive60to90 ?? 0)} 60–90d · ${fmt(users?.dead90Plus ?? 0)} 90d+ (sum ${fmt((users?.active30d ?? 0) + deadTotal)}/${fmt(users?.total ?? 0)})`}
           tone={deadTotal > 0 ? "warn" : undefined}
           onClick={() => onNavigate("members")}
         />
@@ -151,7 +151,11 @@ export default function Overview({
         <MetricCell
           label="Support / GitHub"
           value={fmt(data?.counts.openSupport ?? 0)}
-          sub={`open tickets · ${fmt(github.data?.repo.forks ?? 0)} forks · ${fmt(github.data?.repo.stars ?? 0)} ★`}
+          sub={
+            github.data?.status && github.data.status !== "ok"
+              ? `open tickets · GitHub ${github.data.status.replace("_", " ")}`
+              : `open · ${fmt(github.data?.repo.openIssues ?? 0)} issues · ${fmt(github.data?.repo.forks ?? 0)} forks · ${fmt(github.data?.repo.stars ?? 0)} ★`
+          }
           tone={(data?.counts.openSupport ?? 0) > 0 ? "warn" : undefined}
           onClick={() => onNavigate("support")}
         />
@@ -160,7 +164,14 @@ export default function Overview({
       {/* Activity Trend + Controls */}
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.45fr_1fr]">
         <Panel label={`Trend (${days}d)`} title="Quests, Orbs & New Users">
-          <div className="h-60 p-3 pr-5">
+          <div className="relative h-60 p-3 pr-5">
+            {(data?.trends ?? []).every((t) => t.quests === 0 && t.orbs === 0 && t.joined === 0) && (
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+                <span className="rounded-full border border-line-2 bg-base/90 px-3 py-1 font-mono text-[10.5px] text-mute backdrop-blur">
+                  No completions in last {days}d · {fmt(data?.counts.events ?? 0)} all-time event{(data?.counts.events ?? 0) === 1 ? "" : "s"}
+                </span>
+              </div>
+            )}
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data?.trends ?? []} margin={{ top: 8, right: 14, left: -10, bottom: 0 }}>
                 <CartesianGrid stroke="#22262f" vertical={false} />
@@ -178,8 +189,8 @@ export default function Overview({
                   width={56}
                 />
                 <Tooltip content={<ChartTip />} />
-                {showQuests && <Line type="monotone" dataKey="quests" name="Quests" stroke="#3b82f6" strokeWidth={2} dot={false} />}
-                {showOrbs && <Line type="monotone" dataKey="orbs" name="Orbs" stroke="#22c55e" strokeWidth={1.6} dot={false} />}
+                {showQuests && <Line type="monotone" dataKey="quests" name="Quests" stroke="#7c5cff" strokeWidth={2} dot={false} />}
+                {showOrbs && <Line type="monotone" dataKey="orbs" name="Orbs" stroke="#00f0ff" strokeWidth={1.6} dot={false} />}
                 {showJoined && <Line type="monotone" dataKey="joined" name="New Users" stroke="#eab308" strokeWidth={1.5} dot={false} />}
               </LineChart>
             </ResponsiveContainer>
@@ -214,7 +225,8 @@ export default function Overview({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-2.5 font-mono text-[10.5px] text-mute">
             <span>
-              Flagged {fmt(users?.flagged ?? 0)} · Open Flags {fmt(data?.counts.openFlags ?? 0)} · Live Quests {fmt(data?.counts.liveCampaigns ?? 0)}/{fmt(data?.counts.campaigns ?? 0)}
+              Flagged {fmt(users?.flagged ?? 0)} · Open Flags {fmt(data?.counts.openFlags ?? 0)} · Active Quests {fmt(data?.counts.liveCampaigns ?? 0)}/{fmt(data?.counts.campaigns ?? 0)}
+              {(data?.counts.expiredLiveCampaigns ?? 0) > 0 ? ` (${fmt(data?.counts.expiredLiveCampaigns)} expired)` : ""}
             </span>
             <Button
               small
@@ -301,12 +313,12 @@ export default function Overview({
           title="Recent Forks"
           actions={
             <a
-              href={github.data?.repo.url || "https://github.com/The-Lunar-Org/lunarquest"}
+              href={github.data?.repo.url || "https://github.com/Its-Lunar/lunarquest"}
               target="_blank"
               rel="noopener noreferrer"
               className="font-mono text-[11px] text-mute hover:text-ink"
             >
-              The-Lunar-Org/lunarquest →
+              {github.data?.repo.fullName || "Its-Lunar/lunarquest"} →
             </a>
           }
         >

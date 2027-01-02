@@ -901,7 +901,16 @@ export async function handlePublicApi(ctx) {
 
   if (path === "active-quests" && method === "GET") {
     const quests = await loadCatalog(db);
-    return jsonResponse(quests, 200, origin, { "Cache-Control": "public, max-age=300" });
+    const includeExpired = url.searchParams.get("includeExpired") === "1";
+    const now = Date.now();
+    const visible = includeExpired
+      ? quests
+      : quests.filter((q) => {
+          if (!q?.endsAt) return true;
+          const endMs = Date.parse(String(q.endsAt));
+          return Number.isNaN(endMs) || endMs >= now;
+        });
+    return jsonResponse(visible, 200, origin, { "Cache-Control": "public, max-age=300" });
   }
 
   if (path === "legal" && method === "GET") {

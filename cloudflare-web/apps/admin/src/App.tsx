@@ -327,7 +327,7 @@ function Dashboard({ onSessionLost }: { onSessionLost: (message: string) => void
             <span className="flex items-center gap-1.5 text-ok"><i className="dot-live size-[6px] rounded-full bg-ok" /> D1 connected</span>
             <span className="flex items-center gap-2">
               <EdgePulse bars={5} />
-              <span className={latency && latency > 400 ? "text-warn" : "text-mute"}>{latency ? `${latency} ms` : "—"}</span>
+              <span className={latency && latency > 400 ? "text-warn" : "text-mute"}>{latency ? `Ping ${latency} ms` : "—"}</span>
             </span>
           </div>
         </div>
@@ -349,7 +349,7 @@ function Dashboard({ onSessionLost }: { onSessionLost: (message: string) => void
             <div className="font-mono text-[10.5px] text-mute">
               {clock.toLocaleString([], { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
               {" · "}
-              {latency ? `D1 ${latency} ms` : "connecting"}
+              {latency ? `Ping ${latency} ms` : "connecting"}
             </div>
           </div>
           <div className="flex-1" />

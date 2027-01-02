@@ -19,6 +19,7 @@ import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
 import { SpotlightCard } from "./SpotlightCard";
 import { requestDownload } from "../lib/download";
+import { formatBytes, useReleaseMeta } from "../lib/useReleaseMeta";
 
 const PLATFORM_ICONS = {
   macos: Laptop,
@@ -27,9 +28,9 @@ const PLATFORM_ICONS = {
 } as const;
 
 const FILE_SIZES: Record<PlatformKey, string> = {
-  macos: "7.9 MB",
-  windows: "4.2 MB",
-  linux: "7.2 MB",
+  macos: "7.4 MB",
+  windows: "6.6 MB",
+  linux: "8.4 MB",
 };
 
 const SECONDARY_LINKS: Record<PlatformKey, { label: string; href: string } | null> = {
@@ -101,7 +102,9 @@ const QuickInstall: React.FC = () => {
   );
 };
 
-export const DownloadDock: React.FC = () => (
+export const DownloadDock: React.FC = () => {
+  const releaseMeta = useReleaseMeta();
+  return (
   <section id="download" className="lq-section lq-download-section" aria-labelledby="download-title">
     <div className="lq-container">
       <SectionHeading
@@ -117,6 +120,7 @@ export const DownloadDock: React.FC = () => (
           const platform = PLATFORMS[key];
           const Icon = PLATFORM_ICONS[key];
           const secondary = SECONDARY_LINKS[key];
+          const liveSize = formatBytes(releaseMeta?.assets?.[platform.fileName]);
           return (
             <Reveal key={key} delay={index * 0.06}>
               <SpotlightCard as="article" className="lq-download-card">
@@ -128,7 +132,7 @@ export const DownloadDock: React.FC = () => (
                 <p>{platform.detail}</p>
                 <div className="lq-download-file">
                   <code>{platform.fileName}</code>
-                  <span>{FILE_SIZES[key]}</span>
+                  <span>{liveSize ?? FILE_SIZES[key]}</span>
                 </div>
                 <div className="lq-download-meta">
                   <span>{platform.format}</span>
@@ -178,4 +182,5 @@ export const DownloadDock: React.FC = () => (
       </Reveal>
     </div>
   </section>
-);
+  );
+};

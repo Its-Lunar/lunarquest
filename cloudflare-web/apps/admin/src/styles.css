@@ -20,25 +20,25 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Surfaces */
-  --color-void: #0b0c0e;
-  --color-base: #0f1115;
-  --color-panel: #13161b;
-  --color-panel-2: #181c23;
-  --color-surface: #111318;
-  --color-line: #22262f;
-  --color-line-2: #2d333f;
+  /* Surfaces — Dark Luxury Obsidian */
+  --color-void: #070709;
+  --color-base: #0b0c10;
+  --color-panel: #0f1117;
+  --color-panel-2: #151821;
+  --color-surface: #0e1015;
+  --color-line: #1f2230;
+  --color-line-2: #2b3042;
 
   /* Ink */
-  --color-ink: #eceef2;
-  --color-ink-2: #c4c9d4;
-  --color-mute: #8890a0;
-  --color-faint: #676f80;
+  --color-ink: #f4f4f6;
+  --color-ink-2: #c9cdd9;
+  --color-mute: #8d93a5;
+  --color-faint: #666d80;
 
-  /* Accents (single primary + semantic status) */
-  --color-ion: #60a5fa;
-  --color-ion-2: #3b82f6;
-  --color-cyan: #94a3b8;
+  /* Accents — Iridescent Violet / Cyan */
+  --color-ion: #a78bfa;
+  --color-ion-2: #7c5cff;
+  --color-cyan: #00f0ff;
   --color-ok: #22c55e;
   --color-warn: #eab308;
   --color-danger: #ef4444;
@@ -55,6 +55,19 @@ body,
 
 body {
   @apply bg-void text-ink font-sans antialiased;
+  background-image:
+    radial-gradient(60% 45% at 18% 0%, rgba(124, 92, 255, 0.08), transparent 65%),
+    radial-gradient(50% 40% at 88% 12%, rgba(0, 240, 255, 0.05), transparent 70%);
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 ::selection {

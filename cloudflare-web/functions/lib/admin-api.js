@@ -293,9 +293,11 @@ async function buildOverview(db, daysParam = 14) {
                (SELECT COUNT(*) FROM bans WHERE active = 1) AS bans,
                (SELECT COUNT(*) FROM telemetry WHERE flagged = 1) AS flagged,
                (SELECT COUNT(*) FROM catalog_campaigns) AS campaigns,
-               (SELECT COUNT(*) FROM catalog_campaigns WHERE is_live = 1) AS liveCampaigns,
+               (SELECT COUNT(*) FROM catalog_campaigns WHERE is_live = 1 AND (ends_at IS NULL OR ends_at = '' OR ends_at >= ?)) AS liveCampaigns,
+               (SELECT COUNT(*) FROM catalog_campaigns WHERE is_live = 1 AND ends_at IS NOT NULL AND ends_at <> '' AND ends_at < ?) AS expiredLiveCampaigns,
                (SELECT COUNT(*) FROM abuse_flags WHERE resolved = 0) AS openFlags`
           )
+          .bind(new Date(now).toISOString(), new Date(now).toISOString())
           .first(),
       {}
     ),
@@ -304,10 +306,10 @@ async function buildOverview(db, daysParam = 14) {
       () =>
         db
           .prepare(
-            `SELECT day, COALESCE(SUM(quest_count), 0) AS quests, COALESCE(SUM(minutes), 0) AS minutes, COALESCE(SUM(orbs), 0) AS orbs
-               FROM daily_stats WHERE day >= ? GROUP BY day ORDER BY day ASC`
+            `SELECT SUBSTR(completed_at, 1, 10) AS day, COUNT(*) AS quests, COALESCE(SUM(duration_minutes), 0) AS minutes, COALESCE(SUM(orbs), 0) AS orbs
+               FROM events WHERE completed_at >= ? GROUP BY day ORDER BY day ASC`
           )
-          .bind(trendStart)
+          .bind(`${trendStart}T00:00:00.000Z`)
           .all(),
       { results: [] }
     ),
@@ -424,6 +426,7 @@ async function buildOverview(db, daysParam = 14) {
     openFlags: Number(countsRow?.openFlags || 0),
     campaigns: Number(countsRow?.campaigns || 0),
     liveCampaigns: Number(countsRow?.liveCampaigns || 0),
+    expiredLiveCampaigns: Number(countsRow?.expiredLiveCampaigns || 0),
   };
 
   const payloadStats = {
@@ -444,6 +447,7 @@ async function buildOverview(db, daysParam = 14) {
 
   return {
     latencyMs,
+    latencyScope: "overview_batch",
     degraded,
     days,
     config: flags,
@@ -851,32 +855,43 @@ export async function handleAdminApi(ctx) {
 
   if (path === "admin/github" && method === "GET") {
     const ghHeaders = {
-      "User-Agent": "LunarQuest-Admin/2.0",
+      "User-Agent": "LunarQuest-Admin/2.1",
       Accept: "application/vnd.github+json",
       ...(env.GITHUB_TOKEN ? { Authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}),
     };
+    const canonicalRepo = "Its-Lunar/lunarquest";
     try {
       const [repoResp, forksResp, releasesResp] = await Promise.all([
-        fetch("https://api.github.com/repos/The-Lunar-Org/lunarquest", { headers: ghHeaders, cf: { cacheTtl: 120, cacheEverything: true } }),
-        fetch("https://api.github.com/repos/The-Lunar-Org/lunarquest/forks?sort=newest&per_page=10", { headers: ghHeaders, cf: { cacheTtl: 120, cacheEverything: true } }),
-        fetch("https://api.github.com/repos/The-Lunar-Org/lunarquest/releases?per_page=5", { headers: ghHeaders, cf: { cacheTtl: 120, cacheEverything: true } }),
+        fetch(`https://api.github.com/repos/${canonicalRepo}`, { headers: ghHeaders, redirect: "follow", cf: { cacheTtl: 120, cacheEverything: true } }),
+        fetch(`https://api.github.com/repos/${canonicalRepo}/forks?sort=newest&per_page=10`, { headers: ghHeaders, redirect: "follow", cf: { cacheTtl: 120, cacheEverything: true } }),
+        fetch(`https://api.github.com/repos/${canonicalRepo}/releases?per_page=5`, { headers: ghHeaders, redirect: "follow", cf: { cacheTtl: 120, cacheEverything: true } }),
       ]);
-      const repo = repoResp.ok ? await repoResp.json() : {};
+      const status = repoResp.ok
+        ? "ok"
+        : repoResp.status === 403 || repoResp.status === 429
+          ? "rate_limited"
+          : "unavailable";
+      const repo = repoResp.ok ? await repoResp.json() : null;
       const forks = forksResp.ok ? await forksResp.json() : [];
       const releases = releasesResp.ok ? await releasesResp.json() : [];
+      const spdx = repo?.license?.spdx_id;
+      const licenseLabel =
+        !repo ? "Unknown" : spdx === "NOASSERTION" || !spdx ? "Source-Available" : spdx;
 
       return jsonResponse({
         success: true,
+        status,
+        error: repoResp.ok ? null : `GitHub returned HTTP ${repoResp.status}`,
         repo: {
-          fullName: repo.full_name || "The-Lunar-Org/lunarquest",
-          url: repo.html_url || "https://github.com/The-Lunar-Org/lunarquest",
-          stars: Number(repo.stargazers_count || 0),
-          forks: Number(repo.forks_count || 0),
-          watchers: Number(repo.subscribers_count || 0),
-          openIssues: Number(repo.open_issues_count || 0),
-          license: repo.license?.spdx_id || "MIT",
-          pushedAt: repo.pushed_at || null,
-          isPrivate: Boolean(repo.private),
+          fullName: repo?.full_name || canonicalRepo,
+          url: repo?.html_url || `https://github.com/${canonicalRepo}`,
+          stars: repo ? Number(repo.stargazers_count || 0) : null,
+          forks: repo ? Number(repo.forks_count || 0) : null,
+          watchers: repo ? Number(repo.subscribers_count || 0) : null,
+          openIssues: repo ? Number(repo.open_issues_count || 0) : null,
+          license: licenseLabel,
+          pushedAt: repo?.pushed_at || null,
+          isPrivate: Boolean(repo?.private),
         },
         recentForks: Array.isArray(forks) ? forks.map((f) => ({
           fullName: f.full_name,
@@ -896,7 +911,7 @@ export async function handleAdminApi(ctx) {
         })) : [],
       }, 200, origin);
     } catch (err) {
-      return jsonResponse({ success: false, error: err?.message || "GitHub fetch failed" }, 502, origin);
+      return jsonResponse({ success: false, status: "unavailable", error: err?.message || "GitHub fetch failed" }, 502, origin);
     }
   }
 
