@@ -18,11 +18,41 @@ export { CURRENT_VERSION } from "./version";
 
 export const CHANGELOG_HISTORY: ReleaseEntry[] = [
   {
+    version: "4.1.4",
+    title: "Ban Enforcement Fix, Realistic LARP Presets, Device Labels & Security Hardening",
+    date: "January 2, 2027",
+    releaseType: "patch",
+    isLatest: true,
+    summary:
+      "Fixes end-to-end ban enforcement in heartbeats and Admin Console, adds private device nicknames & notes, makes LARP Studio Valorant presets realistic and easier to understand, enforces Offline mode inside Rust commands, and lands high-severity security audit fixes.",
+    highlights: [
+      {
+        type: "fix",
+        description:
+          "Fixed ban enforcement end-to-end: /api/v2/consent returns structured ban metadata, 2-minute heartbeats immediately trigger BannedModal with real sanction details/expiry, TEMP bans no longer wipe stats, and Admin Console now provides direct Unban and Bulk Unban.",
+      },
+      {
+        type: "feat",
+        description:
+          "Added private admin-only device nicknames and searchable notes (D1 device_labels) in Member 360 so you can always tell which device is who.",
+      },
+      {
+        type: "ui",
+        description:
+          "Upgraded LARP Studio realism and clarity: replaced the unrealistic +100h playtime button with 15m/45m/2h, switched Valorant presets to official icon and authentic status formatting, and renamed confusing jargon ('Time machine' -> 'Playtime', 'Launch-day presets' -> 'Quick presets').",
+      },
+      {
+        type: "security",
+        description:
+          "Hardened edge and Rust core: fixed rate-limit GC wiping long-window caps, prevented pinned Ed25519 key overwrites, made admin login lockouts atomic, enforced HTTPS __Host- cookies, fixed video_bridge Content-Length overflow DoS, applied Windows named-pipe impersonation flags, blocked IPv4-mapped IPv6/NAT64/6to4/Teredo SSRF bypasses, guarded alt_binary chmod, prevented blank vault overwrites, blocked remote 'builtin' quest spoofing, and enforced Offline mode in Rust network commands.",
+      },
+    ],
+  },
+  {
     version: "4.1.3",
     title: "Online vs. Offline Mode, Live Presence Accuracy & Legal Updates",
     date: "January 2, 2027",
     releaseType: "patch",
-    isLatest: true,
     summary:
       "Introduces selectable Online (default) and Offline (local-only) operating modes during onboarding and in Settings, improves live presence heartbeat accuracy while the app is open, and updates legal disclosures for both modes.",
     highlights: [

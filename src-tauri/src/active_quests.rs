@@ -738,11 +738,13 @@ async fn fetch_feed(client: &reqwest::Client, url: &str, cache_bust: u64) -> Vec
                     quest.executables = feed_execs;
                 }
                 if let Some(src) = item.get("source").and_then(Value::as_str) {
-                    if matches!(src, "community" | "builtin" | "discordquest") {
+                    // Remote feeds may never impersonate compiled-in "builtin" entries.
+                    if matches!(src, "community" | "discordquest") {
                         quest.source = src.to_string();
                     }
                 }
-                if item.get("communityVerified").and_then(Value::as_bool).unwrap_or(false) {
+                // Only mark communityVerified if explicitly sourced from the repo's own feed.
+                if url.contains("lunarquest") && item.get("communityVerified").and_then(Value::as_bool).unwrap_or(false) {
                     quest.community_verified = true;
                 }
                 if item.get("isPromoted").and_then(Value::as_bool).unwrap_or(false) {

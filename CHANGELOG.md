@@ -8,6 +8,7 @@ Milestones: `1.0.x` process emulation and IPC foundation · `1.1.x` 25,000+ game
 
 Every release, newest first:
 
+* `4.1.4` (Ban Enforcement Fix, Realistic LARP Presets, Device Labels & Security Hardening)
 * `4.1.3` (Online vs. Offline Mode, Live Presence Accuracy & Legal Updates)
 * `4.1.2` (LARP Studio Rebuild & Live Presence Sync)
 * `4.1.1` (Support Ticket Tracker, One Device One Account & Console Quest Handling)
@@ -101,7 +102,16 @@ Every release, newest first:
 
 ---
 
-## [4.1.3] - 2027-01-02 (Current Release)
+## [4.1.4] - 2027-01-02 (Current Release)
+
+End-to-end ban enforcement fix, private admin device nicknames, realistic LARP Studio Valorant presets, Rust-side Offline mode gating, and high-severity security audit fixes.
+
+* **fix:** Fixed ban enforcement so `/api/v2/consent` returns structured ban metadata and heartbeats immediately display `BannedModal` with accurate sanction type/reason/expiry; `TEMP` bans preserve stats; added direct Unban and Bulk Unban in Admin Console.
+* **feat:** Added private admin-only device nicknames and searchable notes (`device_labels`) inside Member 360.
+* **ui:** Replaced `+100h` with `15m` / `45m` / `2h` playtime presets, updated Valorant presets to official icon and realistic match copy, and simplified LARP Studio labels.
+* **security:** Fixed rate-limit GC wiping long-window caps, pinned Ed25519 overwrite races, admin login lockout TOCTOU, HTTPS `__Host-` cookie enforcement, `video_bridge` `Content-Length` overflow DoS, Windows named-pipe impersonation flags, IPv4-mapped IPv6/NAT64/6to4/Teredo SSRF bypasses, `alt_binary` chmod error check, blank OS vault overwrite guard, remote `builtin` quest spoofing, and Rust-side Offline mode gating.
+
+## [4.1.3] - 2027-01-02
 
 Online (default) vs. Offline operating modes, improved live presence accuracy, updated legal disclosures, and the redesigned horizontal top-navigation admin console.
 

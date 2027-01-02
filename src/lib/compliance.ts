@@ -8,6 +8,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { EDGE_API_ORIGIN } from "./telemetry";
+import { isOfflineMode } from "./connectionMode";
 
 export type ComplianceFeature =
   | "quest_runner"
@@ -205,6 +206,7 @@ export async function initializeCompliance(force = false): Promise<ComplianceMan
     }
     loaded = true;
   }
+  if (isOfflineMode()) return current;
   if (!force && lastFetchedAt && Date.now() - lastFetchedAt < REFRESH_AFTER_MS) return current;
   if (inflight) return inflight;
   inflight = fetchManifest()

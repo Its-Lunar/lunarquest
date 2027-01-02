@@ -1384,6 +1384,10 @@ async fn get_detectable_games(
     }
 
     let settings = local_store::load_settings(&app_data_dir);
+    if settings.connection_mode == "offline" {
+        return detectable_games::read_cached_games(&app_data_dir)
+            .ok_or_else(|| "Offline mode active — remote game registry sync is disabled.".to_string());
+    }
     detectable_games::fetch_detectable_games(
         &app_data_dir,
         force_refresh.unwrap_or(false),
@@ -1508,6 +1512,12 @@ async fn fetch_discord_detectable_games(handle: AppHandle, force_refresh: Option
     let _ = std::fs::create_dir_all(&app_data_dir);
 
     let settings = local_store::load_settings(&app_data_dir);
+    if settings.connection_mode == "offline" {
+        let cached = detectable_games::read_cached_games(&app_data_dir)
+            .ok_or_else(|| "Offline mode active — remote game registry sync is disabled.".to_string())?;
+        return serde_json::to_string(&cached)
+            .map_err(|error| format!("Failed to serialize the detectable registry: {}", error));
+    }
     let games = detectable_games::fetch_detectable_games(
         &app_data_dir,
         force_refresh.unwrap_or(false),
@@ -1590,6 +1600,10 @@ async fn fetch_active_quests(
         .app_data_dir()
         .map_err(|e| format!("Failed to resolve app data dir: {}", e))?;
     let _ = std::fs::create_dir_all(&app_data_dir);
+    let settings = local_store::load_settings(&app_data_dir);
+    if settings.connection_mode == "offline" {
+        return Ok(Vec::new());
+    }
     Ok(active_quests::fetch_active_quests(&app_data_dir, force_refresh.unwrap_or(false)).await)
 }
 
@@ -1852,6 +1866,9 @@ async fn submit_in_app_report(
         .app_data_dir()
         .map_err(|e| format!("Failed to resolve app data dir: {}", e))?;
     let _ = std::fs::create_dir_all(&app_data_dir);
+    if local_store::load_settings(&app_data_dir).connection_mode == "offline" {
+        return Err("Offline mode active — Support Desk submission is disabled.".to_string());
+    }
     let log_file = app_data_dir.join("dispatched_reports.json");
     // Refuse a pre-planted symlink so the report log can never be redirected into another file.
     if let Ok(metadata) = std::fs::symlink_metadata(&log_file) {
@@ -2052,7 +2069,12 @@ struct TicketStatusInfo {
 }
 
 #[tauri::command]
-async fn check_ticket_status(ticket_id: String) -> Result<TicketStatusInfo, String> {
+async fn check_ticket_status(handle: AppHandle, ticket_id: String) -> Result<TicketStatusInfo, String> {
+    if let Ok(dir) = handle.path().app_data_dir() {
+        if local_store::load_settings(&dir).connection_mode == "offline" {
+            return Err("Offline mode active — ticket tracking is disabled.".to_string());
+        }
+    }
     let cleaned = ticket_id.trim().to_ascii_uppercase();
     let valid_format = cleaned.starts_with("LQ-")
         && cleaned.len() >= 12

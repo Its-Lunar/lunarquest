@@ -116,8 +116,14 @@ impl AppSettings {
                 .to_lowercase()
         });
 
-        self.device_id = self.device_id.map(|id| clean_text(&id, 128));
-        self.erasure_token = self.erasure_token.map(|tok| clean_text(&tok, 128));
+        self.device_id = self
+            .device_id
+            .map(|id| clean_text(&id, 128))
+            .filter(|id| !id.is_empty());
+        self.erasure_token = self
+            .erasure_token
+            .map(|tok| clean_text(&tok, 128))
+            .filter(|tok| !tok.is_empty());
 
         // Only two update channels exist. Anything else (hand-edited config, older build)
         // collapses to stable so the client can never point itself at an unknown feed.
