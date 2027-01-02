@@ -305,15 +305,17 @@ export const OrbitShell: React.FC<AppShellProps> = ({
                 <span>Search or jump anywhere…</span>
                 <Kbd shortcut="commandPalette" />
               </button>
-              <button
-                type="button"
-                className="orbit-dock-action"
-                onClick={() => onNavigate("larp")}
-                title="Open LARP Studio"
-                aria-label="Open LARP Studio"
-              >
-                <Sparkles className="h-4 w-4" />
-              </button>
+              {!hidden.has("larp") && (
+                <button
+                  type="button"
+                  className="orbit-dock-action"
+                  onClick={() => onNavigate("larp")}
+                  title="Open LARP Studio"
+                  aria-label="Open LARP Studio"
+                >
+                  <Sparkles className="h-4 w-4" />
+                </button>
+              )}
             </div>
           </div>
 

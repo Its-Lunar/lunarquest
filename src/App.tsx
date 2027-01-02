@@ -373,7 +373,7 @@ export const App: React.FC = () => {
   // Honor LARP Studio's "Resume active LARP on app launch" preference once on startup.
   const larpAutoResumedRef = useRef(false);
   useEffect(() => {
-    if (larpAutoResumedRef.current) return;
+    if (!runtimeConfig.features.larpStudio || larpAutoResumedRef.current) return;
     let enabled = false;
     try {
       enabled = localStorage.getItem("lunarquest_larp_autoresume") === "true";
@@ -399,6 +399,12 @@ export const App: React.FC = () => {
     }, 2500);
     return () => window.clearTimeout(timer);
   }, [activeQuests, preferredSocketSlot]);
+
+  useEffect(() => {
+    if (!runtimeConfig.features.larpStudio && activeView === "larp") {
+      setActiveView("catalog");
+    }
+  }, [runtimeConfig.features.larpStudio, activeView]);
 
   const canAccessActivityQuests = settings.releaseChannel === "beta" && isApprovedUser;
 
@@ -1775,34 +1781,38 @@ export const App: React.FC = () => {
       keywords: ["audio", "sound", "chime"],
       run: toggleAudio,
     },
-    {
-      id: "open-larp-studio",
-      title: "Open LARP Studio",
-      detail: "Broadcast custom titles, backdated playtimes, and animated artwork via Discord IPC.",
-      group: "Actions",
-      icon: Sparkles,
-      shortcut: "larpStudio",
-      keywords: ["larp", "rich presence", "simulate", "custom game", "studio"],
-      run: () => navigate("larp"),
-    },
-    {
-      id: "start-larp-presence",
-      title: "Start LARP Presence",
-      detail: "Launch the LARP Rich Presence Studio composer and broadcast to Discord.",
-      group: "Actions",
-      icon: Sparkles,
-      keywords: ["start", "larp", "broadcast", "presence", "simulate"],
-      run: () => navigate("larp"),
-    },
-    {
-      id: "stop-larp-presence",
-      title: "Stop LARP Presence",
-      detail: "Cleanly disconnect the active Discord Rich Presence session.",
-      group: "Actions",
-      icon: Square,
-      keywords: ["stop", "larp", "disconnect", "presence", "terminate"],
-      run: () => void handleDisconnectIpc(),
-    },
+    ...(runtimeConfig.features.larpStudio
+      ? [
+          {
+            id: "open-larp-studio",
+            title: "Open LARP Studio",
+            detail: "Broadcast custom titles, backdated playtimes, and animated artwork via Discord IPC.",
+            group: "Actions" as const,
+            icon: Sparkles,
+            shortcut: "larpStudio" as const,
+            keywords: ["larp", "rich presence", "simulate", "custom game", "studio"],
+            run: () => navigate("larp"),
+          },
+          {
+            id: "start-larp-presence",
+            title: "Start LARP Presence",
+            detail: "Launch the LARP Rich Presence Studio composer and broadcast to Discord.",
+            group: "Actions" as const,
+            icon: Sparkles,
+            keywords: ["start", "larp", "broadcast", "presence", "simulate"],
+            run: () => navigate("larp"),
+          },
+          {
+            id: "stop-larp-presence",
+            title: "Stop LARP Presence",
+            detail: "Cleanly disconnect the active Discord Rich Presence session.",
+            group: "Actions" as const,
+            icon: Square,
+            keywords: ["stop", "larp", "disconnect", "presence", "terminate"],
+            run: () => void handleDisconnectIpc(),
+          },
+        ]
+      : []),
     ...(activeGames.length > 0
       ? [
           {
@@ -1914,7 +1924,9 @@ export const App: React.FC = () => {
     os: platform.actualOs,
     onCommandPalette: openPalette,
     onSettings: () => openSettings("appearance"),
-    onLarpStudio: () => navigate("larp"),
+    onLarpStudio: () => {
+      if (runtimeConfig.features.larpStudio) navigate("larp");
+    },
     onNavigate: (index) => {
       const view = VIEWS[index];
       if (view) navigate(view.id);
@@ -1937,7 +1949,7 @@ export const App: React.FC = () => {
             onOpenVideoQuests={() => navigate("video")}
             onLaunchGame={handleLaunchGame}
             onStopGame={handleStopGame}
-            onSelectForIpc={handleOpenInLarpStudio}
+            onSelectForIpc={runtimeConfig.features.larpStudio ? handleOpenInLarpStudio : undefined}
             activeExecNames={activeExecNames}
             onFetchRemoteList={handleFetchRemoteList}
             isFetchingRemote={isFetchingRemote}
@@ -1993,7 +2005,7 @@ export const App: React.FC = () => {
           />
         );
       case "larp":
-        return (
+        return runtimeConfig.features.larpStudio ? (
           <LarpStudio
             ipcStatus={ipcStatus}
             onRefreshIpcStatus={refreshIpcStatus}
@@ -2003,7 +2015,7 @@ export const App: React.FC = () => {
             prefillGame={selectedIpcGame}
             activeQuests={activeQuests}
           />
-        );
+        ) : null;
       case "runners":
         return <RunnersHub onTestSpawn={handleTestRunnerSpawn} onTestStop={handleTestRunnerStop} />;
       case "diagnostics":

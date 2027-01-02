@@ -24,7 +24,7 @@ export const DEFAULT_RUNTIME_CONFIG = Object.freeze({
   },
   features: {
     videoQuests: true,
-    larpStudio: true,
+    larpStudio: false,
     runners: true,
     diagnostics: true,
     setupGuide: true,
@@ -119,7 +119,7 @@ export function normalizeRuntimeConfig(input, { touch = false } = {}) {
     },
     features: {
       videoQuests: bool(features.videoQuests, true),
-      larpStudio: bool(features.larpStudio, true),
+      larpStudio: bool(features.larpStudio, false),
       runners: bool(features.runners, true),
       diagnostics: bool(features.diagnostics, true),
       setupGuide: bool(features.setupGuide, true),

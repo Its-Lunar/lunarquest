@@ -56,7 +56,7 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   announcement: { active: false, id: "", tone: "info", title: "", body: "", href: "" },
   features: {
     videoQuests: true,
-    larpStudio: true,
+    larpStudio: false,
     runners: true,
     diagnostics: true,
     setupGuide: true,
@@ -145,7 +145,7 @@ export function normalizeRuntimeConfig(raw: unknown): RuntimeConfig {
     },
     features: {
       videoQuests: features.videoQuests !== false,
-      larpStudio: features.larpStudio !== false,
+      larpStudio: features.larpStudio === true,
       runners: features.runners !== false,
       diagnostics: features.diagnostics !== false,
       setupGuide: features.setupGuide !== false,

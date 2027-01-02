@@ -276,7 +276,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               </div>
               <p className="mt-1.5 text-[9.5px] leading-relaxed text-[var(--text-secondary)]">
                 Runs strictly on your device with zero outbound connections to LunarQuest servers.
-                Local quest emulation, custom games, LARP Studio, and local history stay available.
+                Local quest emulation, custom games, and local history stay available.
               </p>
               <ul className="mt-2 space-y-1 font-mono text-[8.5px] text-[var(--text-tertiary)]">
                 <li>− Disables telemetry, presence heartbeats &amp; security sync</li>

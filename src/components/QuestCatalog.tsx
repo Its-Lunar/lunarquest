@@ -75,7 +75,7 @@ interface QuestCatalogProps {
   onOpenVideoQuests: () => void;
   onLaunchGame: (game: GameEntry, execName: string) => Promise<void>;
   onStopGame?: (execName: string) => Promise<void>;
-  onSelectForIpc: (game: GameEntry) => void;
+  onSelectForIpc?: (game: GameEntry) => void;
   activeExecNames: Set<string>;
   onFetchRemoteList: () => Promise<void>;
   isFetchingRemote: boolean;
@@ -1755,7 +1755,7 @@ export const QuestCatalog: React.FC<QuestCatalogProps> = ({
                     >
                       <Layers className="h-3.5 w-3.5" />
                     </IconButton>
-                    {!game.processOnly && (
+                    {onSelectForIpc && !game.processOnly && (
                       <IconButton
                         label={`Open in LARP Studio`}
                         tooltip="LARP Studio"
