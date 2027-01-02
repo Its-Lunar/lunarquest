@@ -127,16 +127,25 @@ export async function admitDevice(db, { ipHash = "", subnetHash = "", deviceHash
 
 /** Persist a verified public key after admission. Never overwrites a different pinned key. */
 export async function registerDeviceKey(db, deviceHash, publicKey) {
-  if (!deviceHash || !publicKey) return;
+  if (!deviceHash || !publicKey) return { ok: false, keyMismatch: false };
   const now = nowIso();
   await db
     .prepare(
       `INSERT INTO device_keys (device_hash, public_key, first_seen, last_seen)
        VALUES (?, ?, ?, ?)
-       ON CONFLICT(device_hash) DO UPDATE SET public_key = excluded.public_key, last_seen = excluded.last_seen`
+       ON CONFLICT(device_hash) DO UPDATE SET last_seen = excluded.last_seen
+       WHERE device_keys.public_key = excluded.public_key`
     )
     .bind(deviceHash, publicKey, now, now)
     .run();
+  const stored = await db
+    .prepare("SELECT public_key FROM device_keys WHERE device_hash = ?")
+    .bind(deviceHash)
+    .first();
+  if (stored?.public_key && stored.public_key !== publicKey) {
+    return { ok: false, keyMismatch: true };
+  }
+  return { ok: true, keyMismatch: false };
 }
 
 /* ------------------------------------------------------------------ */
@@ -352,18 +361,9 @@ export async function authorizeSignedRequest({ db, request, env, deviceHash, cli
   }
 
   if (registerKey && proof.ok && deviceHash) {
-    const now = nowIso();
-    if (keyRow && !proof.keyMismatch) {
-      await db.prepare("UPDATE device_keys SET last_seen = ? WHERE device_hash = ?").bind(now, deviceHash).run();
-    } else {
-      await db
-        .prepare(
-          `INSERT INTO device_keys (device_hash, public_key, first_seen, last_seen)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT(device_hash) DO UPDATE SET public_key = excluded.public_key, last_seen = excluded.last_seen`
-        )
-        .bind(deviceHash, proof.publicKey, now, now)
-        .run();
+    const reg = await registerDeviceKey(db, deviceHash, proof.publicKey);
+    if (!reg.ok && reg.keyMismatch) {
+      return { ok: false, status: 401, error: "Request verification failed.", config };
     }
   }
 

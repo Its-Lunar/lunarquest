@@ -7,6 +7,8 @@ export interface MemberRow {
   id: string;
   deviceName?: string;
   deviceCode?: string;
+  adminLabel?: string;
+  adminNote?: string;
   deviceLabel: string;
   platform: string;
   clientVersion: string;
@@ -63,6 +65,8 @@ export interface RiskQueueRow {
   id: string;
   deviceName?: string;
   deviceCode?: string;
+  adminLabel?: string;
+  adminNote?: string;
   deviceLabel: string;
   platform: string;
   clientVersion: string;

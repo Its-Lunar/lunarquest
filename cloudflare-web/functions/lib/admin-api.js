@@ -32,7 +32,7 @@ import {
   setState,
 } from "./state.js";
 import { normalizeBlockedAppIds, normalizeDisabledFeatures } from "./compliance-schema.js";
-import { fetchGithubCatalog, loadCatalog } from "./public-api.js";
+import { fetchGithubCatalog, loadCatalog, purgeSupportMediaForDevice } from "./public-api.js";
 import { bumpCacheEpoch } from "./fortress.js";
 import { readReleaseConfig } from "./core.js";
 import { normalizeRuntimeConfig, readRuntimeConfig, writeRuntimeConfig } from "./runtime-config.js";
@@ -100,7 +100,9 @@ function memberRow(row) {
     id: row.id,
     deviceName,
     deviceCode,
-    deviceLabel: deviceHash ? `device-${deviceHash.slice(0, 8)}` : "anonymous-device",
+    adminLabel: String(row.admin_label || ""),
+    adminNote: String(row.admin_note || ""),
+    deviceLabel: row.admin_label ? String(row.admin_label) : deviceHash ? `device-${deviceHash.slice(0, 8)}` : "anonymous-device",
     platform: row.platform,
     clientVersion: row.client_version,
     status: row.status,
@@ -168,10 +170,13 @@ async function enforceMember(db, { memberId, deviceHash, networkHash = "", mode,
   });
   if (mode === "SHADOW") {
     await setModerationStatus(db, memberId, "quarantined", reason);
-  } else {
+  } else if (mode === "PERM") {
     await setModerationStatus(db, memberId, "banned", reason);
     await db.prepare("UPDATE members SET status = 'banned' WHERE id = ?").bind(memberId).run();
     await clawbackMember(db, memberId, deviceHash);
+  } else {
+    await setModerationStatus(db, memberId, "banned", reason);
+    await db.prepare("UPDATE members SET status = 'banned' WHERE id = ?").bind(memberId).run();
   }
 }
 
@@ -1239,10 +1244,10 @@ export async function handleAdminApi(ctx) {
     const where = [];
     const binds = [];
     if (q) {
-      // Search is limited to opaque identifiers: member id, device_hash prefix, or LQ-XXXX code.
+      // Search opaque identifiers plus admin-only custom labels/notes.
       const normalized = q.toUpperCase().startsWith("LQ-") ? q.slice(3).toLowerCase() : q;
-      where.push("(m.id LIKE ? OR m.device_hash LIKE ?)");
-      binds.push(`${q}%`, `${normalized}%`);
+      where.push("(m.id LIKE ? OR m.device_hash LIKE ? OR LOWER(COALESCE(dl.label, '')) LIKE ? OR LOWER(COALESCE(dl.note, '')) LIKE ?)");
+      binds.push(`${q}%`, `${normalized}%`, `%${q.toLowerCase()}%`, `%${q.toLowerCase()}%`);
     }
     if (os === "macos" || os === "windows" || os === "linux") {
       where.push("LOWER(m.platform) LIKE ?");
@@ -1293,11 +1298,14 @@ export async function handleAdminApi(ctx) {
         COALESCE(t.hwid_challenge_pending,0) AS hwid_challenge_pending,
         EXISTS(SELECT 1 FROM device_keys dk WHERE dk.device_hash = m.device_hash) AS has_ed25519,
         COALESCE(mod.status,'clear') AS moderation_status,
+        COALESCE(dl.label,'') AS admin_label,
+        COALESCE(dl.note,'') AS admin_note,
         ${BAN_ACTIVE_JOIN} AS ban_mode
       FROM members m
       LEFT JOIN member_stats s ON s.member_id = m.id
       LEFT JOIN telemetry t ON t.member_id = m.id
       LEFT JOIN moderation mod ON mod.member_id = m.id
+      LEFT JOIN device_labels dl ON dl.member_id = m.id
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
       ORDER BY ${sort} LIMIT ?`;
     let result;
@@ -1367,9 +1375,13 @@ export async function handleAdminApi(ctx) {
         .first();
     } catch {}
     const bans = await db
-      .prepare("SELECT * FROM bans WHERE active = 1 AND (member_id = ? OR device_hash = ? OR network_hash = ?) ORDER BY created_at DESC")
-      .bind(memberId, member.device_hash, telemetry?.network_hash || "")
+      .prepare("SELECT * FROM bans WHERE active = 1 AND (member_id = ? OR (device_hash <> '' AND device_hash = ?) OR (network_hash <> '' AND network_hash = ?)) ORDER BY created_at DESC")
+      .bind(memberId, member.device_hash || "", telemetry?.network_hash || "")
       .all();
+    let labelRow = null;
+    try {
+      labelRow = await db.prepare("SELECT label, note FROM device_labels WHERE member_id = ?").bind(memberId).first();
+    } catch {}
     const flags = await db
       .prepare("SELECT * FROM abuse_flags WHERE member_id = ? ORDER BY resolved ASC, created_at DESC LIMIT 50")
       .bind(memberId)
@@ -1398,6 +1410,8 @@ export async function handleAdminApi(ctx) {
           hwid_hash: telemetry?.hwid_hash || "",
           hwid_challenge_pending: telemetry?.hwid_challenge_pending || 0,
           has_ed25519: Boolean(deviceKey),
+          admin_label: labelRow?.label || "",
+          admin_note: labelRow?.note || "",
         }),
         telemetry: {
           riskScore: Number(telemetry?.risk_score || 0),
@@ -1514,11 +1528,11 @@ export async function handleAdminApi(ctx) {
       return jsonResponse({ success: true, hwidChallengeIssued: true }, 200, origin);
     }
     if (action === "unban" || action === "lift_ban") {
-      await db.prepare("UPDATE bans SET active = 0 WHERE member_id = ? OR device_hash = ?").bind(memberId, member.device_hash).run();
-      await db.prepare("DELETE FROM bans WHERE member_id = ? OR device_hash = ?").bind(memberId, member.device_hash).run();
-      await db.prepare("DELETE FROM abuse_flags WHERE member_id = ? OR device_hash = ?").bind(memberId, member.device_hash).run();
+      await db.prepare("UPDATE bans SET active = 0 WHERE member_id = ? OR (device_hash <> '' AND device_hash = ?)").bind(memberId, member.device_hash || "").run();
+      await db.prepare("UPDATE abuse_flags SET resolved = 1 WHERE member_id = ? OR (device_hash <> '' AND device_hash = ?)").bind(memberId, member.device_hash || "").run();
       await db.prepare("DELETE FROM hwid_challenges WHERE member_id = ?").bind(memberId).run();
       await db.prepare("UPDATE telemetry SET hwid_challenge_pending = 0, flagged = 0, risk_score = 0, updated_at = ? WHERE member_id = ?").bind(nowIso(), memberId).run();
+      await restoreProfileIfClean(db, memberId, member.device_hash || "");
       await bumpCacheEpoch(db);
       await audit("member.unban", memberId, "all bans and hardware locks lifted");
       return jsonResponse({ success: true, unbanned: true }, 200, origin);
@@ -1570,7 +1584,9 @@ export async function handleAdminApi(ctx) {
       );
     }
     if (action === "purge" || action === "erase") {
+      await purgeSupportMediaForDevice(db, env, member?.device_hash || "").catch(() => undefined);
       await eraseMember(db, memberId, member?.device_hash || "");
+      await db.prepare("DELETE FROM device_labels WHERE member_id = ?").bind(memberId).run().catch(() => undefined);
       await bumpCacheEpoch(db);
       await audit("member.purge", memberId, "GDPR full profile erase");
       return jsonResponse({ success: true, purged: true }, 200, origin);
@@ -1715,15 +1731,34 @@ export async function handleAdminApi(ctx) {
         reason,
         expiresAt,
       });
-      await db.prepare("DELETE FROM events WHERE member_id = ?").bind(memberId).run();
-      await recomputeMemberStats(db, memberId);
+      if (mode === "PERM") {
+        await clawbackMember(db, memberId, member.device_hash || "");
+      }
       await setModerationStatus(db, memberId, "banned", `${mode}: ${reason}`);
       await db.prepare("UPDATE members SET status = 'banned' WHERE id = ?").bind(memberId).run();
       count += 1;
     }
     await bumpCacheEpoch(db);
-    await audit("ban.bulk", `${count} members`, `${mode} ${reason}; scores wiped`);
+    await audit("ban.bulk", `${count} members`, mode === "PERM" ? `${mode} ${reason}; scores wiped` : `${mode} ${reason}`);
     return jsonResponse({ success: true, banned: count }, 200, origin);
+  }
+
+  if (path === "admin/members/label" && method === "POST") {
+    const body = ctx.body;
+    const memberId = cleanText(body?.userId, 64);
+    const label = cleanText(body?.label, 64);
+    const note = cleanText(body?.note, 280);
+    if (!memberId) return jsonResponse({ success: false, error: "userId required." }, 400, origin);
+    await db
+      .prepare(
+        `INSERT INTO device_labels (member_id, label, note, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(member_id) DO UPDATE SET label = excluded.label, note = excluded.note, updated_at = excluded.updated_at`
+      )
+      .bind(memberId, label, note, nowIso())
+      .run();
+    await audit("member.label", memberId, label || "(cleared)");
+    return jsonResponse({ success: true, label, note }, 200, origin);
   }
 
   /* ---------------- abuse flags ---------------- */
@@ -1842,7 +1877,8 @@ export async function handleAdminApi(ctx) {
       .prepare(
         `SELECT id FROM support_requests
           WHERE status = 'resolved'
-            AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')`
+            AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')
+          LIMIT 50`
       )
       .all();
     const ids = (stale.results || []).map((row) => row.id);

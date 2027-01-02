@@ -28,11 +28,32 @@ fn blocked_ip(ip: IpAddr) -> bool {
                 || (a == 203 && b == 0 && c == 113)
         }
         IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return blocked_ip(IpAddr::V4(v4));
+            }
+            let s = v6.segments();
+            let is_ipv4_compat = s[0..6].iter().all(|&part| part == 0) && !v6.is_loopback() && !v6.is_unspecified();
+            let is_nat64 = (s[0] == 0x0064 && s[1] == 0xff9b && s[2..6].iter().all(|&p| p == 0))
+                || (s[0] == 0x0064 && s[1] == 0xff9b && s[2] == 0x0001);
+            let is_6to4 = s[0] == 0x2002;
+            let is_teredo = s[0] == 0x2001 && s[1] == 0x0000;
+            let is_doc = s[0] == 0x2001 && s[1] == 0x0db8;
+            let is_discard = s[0] == 0x0100 && s[1] == 0x0000 && s[2] == 0x0000 && s[3] == 0x0000;
+            let is_site_local = (s[0] & 0xffc0) == 0xfec0;
+            let is_benchmark = s[0] == 0x2001 && s[1] == 0x0002 && s[2] == 0x0000;
             v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
-                || (v6.segments()[0] & 0xfe00) == 0xfc00
-                || (v6.segments()[0] & 0xffc0) == 0xfe80
+                || (s[0] & 0xfe00) == 0xfc00
+                || (s[0] & 0xffc0) == 0xfe80
+                || is_ipv4_compat
+                || is_nat64
+                || is_6to4
+                || is_teredo
+                || is_doc
+                || is_discard
+                || is_site_local
+                || is_benchmark
         }
     }
 }
@@ -50,6 +71,7 @@ fn validate_parts(url: &reqwest::Url) -> Result<String, String> {
         .trim()
         .trim_start_matches('[')
         .trim_end_matches(']')
+        .trim_end_matches('.')
         .to_ascii_lowercase();
     if host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") || host.ends_with(".internal") {
         return Err("Refusing a local or internal host.".to_string());

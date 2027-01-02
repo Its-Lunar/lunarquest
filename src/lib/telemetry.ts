@@ -231,6 +231,38 @@ export function getErasureToken(): string {
  * preference and handle toggles were retired; the Data Collection Charter documents the
  * legitimate-interest basis. The wire keeps `hasOptedIn: true` for older edge contracts.
  */
+export interface BanStatusInfo {
+  banned: boolean;
+  mode: string;
+  reason: string;
+  expiresAt?: string;
+}
+
+let currentBanInfo: BanStatusInfo | null = null;
+const banListeners = new Set<(info: BanStatusInfo | null) => void>();
+
+export function getBanStatus(): BanStatusInfo | null {
+  return currentBanInfo;
+}
+
+export function subscribeBanStatus(listener: (info: BanStatusInfo | null) => void): () => void {
+  banListeners.add(listener);
+  return () => {
+    banListeners.delete(listener);
+  };
+}
+
+function setBanStatus(next: BanStatusInfo | null): void {
+  currentBanInfo = next;
+  banListeners.forEach((listener) => {
+    try {
+      listener(next);
+    } catch {
+      // ignore
+    }
+  });
+}
+
 let approvedUserFlag = false;
 const approvedListeners = new Set<(approved: boolean) => void>();
 
@@ -369,9 +401,29 @@ export async function sendTelemetryHeartbeat(
       message?: string;
       error?: string;
       userId?: string;
+      approved?: boolean;
+      banned?: boolean;
+      banMode?: string;
+      reason?: string;
+      expiresAt?: string;
       hwidChallenge?: boolean;
       nonce?: string;
     };
+
+    if (response.ok && typeof result.approved === "boolean") {
+      setApprovedUser(result.approved);
+    }
+
+    if (response.status === 403 && result.banned && !result.hwidChallenge) {
+      setBanStatus({
+        banned: true,
+        mode: result.banMode || "PERM",
+        reason: result.reason || result.error || "Access restricted by administrator.",
+        expiresAt: result.expiresAt || "",
+      });
+    } else if (response.ok && result.success) {
+      setBanStatus(null);
+    }
 
     // Handle on-demand hardware challenge
     if (result.hwidChallenge && result.nonce) {

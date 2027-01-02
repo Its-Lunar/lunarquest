@@ -756,10 +756,11 @@ pub fn spawn_game_emulation(
         // copy runner inside Contents/MacOS so both process name lookups succeed.
         if !clean_exec.ends_with(".app") && clean_exec != binary_name {
             let alt_binary = macos_dir.join(&clean_exec);
-            let _ = safe_write_binary(&games_dir, &runner_bytes, &alt_binary);
-            let mut alt_perms = perms.clone();
-            alt_perms.set_mode(0o755);
-            let _ = fs::set_permissions(&alt_binary, alt_perms);
+            if safe_write_binary(&games_dir, &runner_bytes, &alt_binary).is_ok() {
+                let mut alt_perms = perms.clone();
+                alt_perms.set_mode(0o755);
+                let _ = fs::set_permissions(&alt_binary, alt_perms);
+            }
         }
 
         let info_plist_content = format!(

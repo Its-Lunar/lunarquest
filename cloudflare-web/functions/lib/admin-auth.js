@@ -42,9 +42,23 @@ function cookieNames(secure) {
     : { session: "lq_admin_sess", csrf: "lq_admin_csrf" };
 }
 
-/** Read the admin session/CSRF cookie regardless of secure-context naming. */
+/** Read the admin session/CSRF cookie; require `__Host-` prefix strictly on HTTPS. */
 export function readAdminCookie(request, kind) {
-  const names = kind === "session" ? [ADMIN_SESSION_COOKIE, "lq_admin_sess"] : [ADMIN_CSRF_COOKIE, "lq_admin_csrf"];
+  const isHttps = (() => {
+    try {
+      return new URL(request.url).protocol === "https:";
+    } catch {
+      return true;
+    }
+  })();
+  const names =
+    kind === "session"
+      ? isHttps
+        ? [ADMIN_SESSION_COOKIE]
+        : [ADMIN_SESSION_COOKIE, "lq_admin_sess"]
+      : isHttps
+        ? [ADMIN_CSRF_COOKIE]
+        : [ADMIN_CSRF_COOKIE, "lq_admin_csrf"];
   for (const name of names) {
     const value = getCookie(request, name);
     if (value) return value;
@@ -215,28 +229,42 @@ export async function getAdminLoginAttempt(db, ipHash) {
 }
 
 export async function recordAdminLoginFailure(db, ipHash) {
-  const now = nowIso();
-  const existing = await db
-    .prepare("SELECT failures, locked_until, updated_at FROM admin_login_attempts WHERE ip_hash = ?")
-    .bind(ipHash)
-    .first();
-  let failures = 1;
-  const updated = existing?.updated_at ? new Date(existing.updated_at).getTime() : 0;
-  const lockedUntil = existing?.locked_until ? new Date(existing.locked_until).getTime() : 0;
-  if (existing && (lockedUntil > Date.now() || Date.now() - updated <= ADMIN_LOGIN_WINDOW_SECONDS * 1000)) {
-    failures = Number(existing.failures || 0) + 1;
-  }
-  let lockedUntilStr = "";
-  if (failures >= ADMIN_LOGIN_MAX_FAILURES) {
-    lockedUntilStr = new Date(Date.now() + ADMIN_LOGIN_LOCK_SECONDS * 1000).toISOString();
-  }
-  await db
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const windowCutoff = new Date(nowMs - ADMIN_LOGIN_WINDOW_SECONDS * 1000).toISOString();
+  const lockTarget = new Date(nowMs + ADMIN_LOGIN_LOCK_SECONDS * 1000).toISOString();
+  const row = await db
     .prepare(
-      "INSERT INTO admin_login_attempts (ip_hash, failures, locked_until, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(ip_hash) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until, updated_at = excluded.updated_at"
+      `INSERT INTO admin_login_attempts (ip_hash, failures, locked_until, updated_at)
+       VALUES (?, 1, '', ?)
+       ON CONFLICT(ip_hash) DO UPDATE SET
+         failures = CASE
+           WHEN admin_login_attempts.locked_until > ? THEN admin_login_attempts.failures + 1
+           WHEN admin_login_attempts.updated_at < ? THEN 1
+           ELSE admin_login_attempts.failures + 1
+         END,
+         locked_until = CASE
+           WHEN admin_login_attempts.locked_until > ? THEN admin_login_attempts.locked_until
+           WHEN (CASE WHEN admin_login_attempts.updated_at < ? THEN 1 ELSE admin_login_attempts.failures + 1 END) >= ?
+             THEN ?
+           ELSE ''
+         END,
+         updated_at = ?
+       RETURNING failures`
     )
-    .bind(ipHash, failures, lockedUntilStr, now)
-    .run();
-  return failures;
+    .bind(
+      ipHash,
+      now,
+      now,
+      windowCutoff,
+      now,
+      windowCutoff,
+      ADMIN_LOGIN_MAX_FAILURES,
+      lockTarget,
+      now
+    )
+    .first();
+  return Number(row?.failures || 1);
 }
 
 async function clearAdminLoginFailures(db, ipHash) {

@@ -829,12 +829,7 @@ pub fn ipc_socket_slots() -> Vec<u32> {
     let mut slots = Vec::new();
     for index in 0..10 {
         let path = format!(r"\\.\pipe\discord-ipc-{}", index);
-        if std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(path)
-            .is_ok()
-        {
+        if secure_client_options().open(&path).is_ok() {
             slots.push(index);
         }
     }

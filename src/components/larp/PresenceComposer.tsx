@@ -105,9 +105,9 @@ export const PresenceComposer: React.FC<PresenceComposerProps> = ({
 
         <div className="mt-3.5 border-t border-[var(--border-subtle)] pt-3">
           <div className="flex items-center justify-between">
-            <span className="section-label">Launch-day presets</span>
+            <span className="section-label">Quick presets</span>
             <span className="font-mono text-[8.5px] text-[var(--text-tertiary)]">
-              {CURATED_PRESETS.length} curated
+              {CURATED_PRESETS.length} ready
             </span>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -173,7 +173,7 @@ export const PresenceComposer: React.FC<PresenceComposerProps> = ({
               className="ui-input"
             />
             <p className="text-[9px] text-[var(--text-tertiary)]">
-              Leave blank for a clean console-style card.
+              First line under the game title (e.g. Competitive · Sunset).
             </p>
           </div>
           <div className="space-y-1.5">
@@ -201,7 +201,9 @@ export const PresenceComposer: React.FC<PresenceComposerProps> = ({
                   : "Vice City"
               }
             />
-            <p className="text-[9px] text-[var(--text-tertiary)]">Location, chapter, or lobby.</p>
+            <p className="text-[9px] text-[var(--text-tertiary)]">
+              Second line on Discord (e.g. 11 - 4 · Defending or In Queue).
+            </p>
           </div>
         </div>
 
@@ -238,13 +240,13 @@ export const PresenceComposer: React.FC<PresenceComposerProps> = ({
         )}
       </section>
 
-      {/* CARD 3 — Time machine */}
+      {/* CARD 3 — Playtime */}
       <section ref={refs.timeSectionRef} className="step-card p-4">
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
           <div className="flex items-center gap-2.5">
             <span className="step-index">03</span>
             <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
-              Time machine
+              Playtime
             </span>
           </div>
           <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-tertiary)]">
@@ -271,18 +273,26 @@ export const PresenceComposer: React.FC<PresenceComposerProps> = ({
             <Clock className="h-3 w-3 shrink-0" />
             Live (00:00)
           </button>
-          {[2, 12, 100].map((hrs) => (
+          {[
+            { label: "15m", hours: 0, minutes: 15 },
+            { label: "45m", hours: 0, minutes: 45 },
+            { label: "2h", hours: 2, minutes: 0 },
+          ].map((preset) => (
             <button
-              key={hrs}
+              key={preset.label}
               type="button"
               onClick={() => {
-                onChange({ timeMode: "backdated", backdateHours: hrs, backdateMinutes: 0 });
+                onChange({ timeMode: "backdated", backdateHours: preset.hours, backdateMinutes: preset.minutes });
                 setShowCustomTimeInputs(false);
               }}
               className="larp-chip"
-              data-active={isPresetHours(hrs)}
+              data-active={
+                current.timeMode === "backdated" &&
+                current.backdateHours === preset.hours &&
+                current.backdateMinutes === preset.minutes
+              }
             >
-              +{hrs}h
+              {preset.label}
             </button>
           ))}
           <button
@@ -290,14 +300,16 @@ export const PresenceComposer: React.FC<PresenceComposerProps> = ({
             onClick={() => {
               setShowCustomTimeInputs(true);
               if (current.timeMode === "off" || current.timeMode === "elapsed") {
-                onChange({ timeMode: "backdated", backdateHours: 5, backdateMinutes: 0 });
+                onChange({ timeMode: "backdated", backdateHours: 1, backdateMinutes: 15 });
               }
             }}
             className="larp-chip"
             data-active={
               showCustomTimeInputs ||
               current.timeMode === "countdown" ||
-              (current.timeMode === "backdated" && ![2, 12, 100].includes(current.backdateHours))
+              (current.timeMode === "backdated" &&
+                !(current.backdateHours === 0 && (current.backdateMinutes === 15 || current.backdateMinutes === 45)) &&
+                !isPresetHours(2))
             }
           >
             Custom
@@ -316,7 +328,9 @@ export const PresenceComposer: React.FC<PresenceComposerProps> = ({
         </div>
 
         {(showCustomTimeInputs ||
-          (current.timeMode === "backdated" && ![2, 12, 100].includes(current.backdateHours)) ||
+          (current.timeMode === "backdated" &&
+            !(current.backdateHours === 0 && (current.backdateMinutes === 15 || current.backdateMinutes === 45)) &&
+            !isPresetHours(2)) ||
           current.timeMode === "countdown") && (
           <div className="mt-3 space-y-3 rounded-[var(--control-radius)] border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-3.5">
             <div className="flex items-center justify-between">

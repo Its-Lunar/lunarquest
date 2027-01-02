@@ -126,6 +126,17 @@ export default function Members() {
     onError: (error) => toast(error instanceof Error ? error.message : "Revoke failed.", "danger"),
   });
 
+  const saveLabel = useMutation({
+    mutationFn: ({ userId, label, note }: { userId: string; label: string; note: string }) =>
+      post("/api/admin/members/label", { userId, label, note }),
+    onSuccess: async () => {
+      toast("Device label saved.", "ok");
+      await refetchDetail();
+      invalidate();
+    },
+    onError: (error) => toast(error instanceof Error ? error.message : "Label update failed.", "danger"),
+  });
+
   const exportMember = async (userId: string) => {
     try {
       const payload = await post<{ member: unknown; events: unknown }>("/api/admin/members/action", { userId, action: "export" });
@@ -215,7 +226,7 @@ export default function Members() {
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search user ID or device hash…"
+              placeholder="Search nickname, note, user ID, or device hash…"
               className="w-full rounded-lg border border-line-2 bg-void/50 py-2 pl-9 pr-3 text-[13px] outline-none transition-colors placeholder:text-faint focus:border-ion/50"
             />
           </div>
@@ -267,10 +278,11 @@ export default function Members() {
                 selected={selected.has(member.id)}
                 onToggle={() => toggleRow(member.id)}
                 onOpen={() => setDetailId(member.id)}
-                onFlag={() => confirm({ title: "Flag member", body: "Mark this member as flagged for manual security review?", actionLabel: "Flag", run: () => action.mutate({ userId: member.id, act: "flag", reason: "manual flag from member directory" }) })}
-                onBan={() => confirm({ title: "Temporary ban (24h)", body: "Hide this member's profile and block ingestion for 24 hours? The ban lifts automatically at UTC expiry.", actionLabel: "Ban 24h", danger: true, run: () => ban.mutate(member.id) })}
-                onReset={() => confirm({ title: "Reset stats", body: "Delete this member's quest events and zero all totals?", actionLabel: "Reset", run: () => action.mutate({ userId: member.id, act: "reset" }) })}
-                onPurge={() => confirm({ title: "Permanent GDPR purge", body: "Delete public profile, quest history, telemetry, and moderation rows? This cannot be undone.", actionLabel: "Purge", danger: true, run: () => action.mutate({ userId: member.id, act: "purge" }) })}
+                onFlag={() => confirm({ title: "Flag member", body: `Mark ${member.adminLabel || member.deviceName || member.id} as flagged for manual security review?`, actionLabel: "Flag", run: () => action.mutate({ userId: member.id, act: "flag", reason: "manual flag from member directory" }) })}
+                onBan={() => confirm({ title: "Temporary ban (24h)", body: `Block ${member.adminLabel || member.deviceName || member.id} for 24 hours? Stats are preserved for temp bans and the ban lifts automatically at expiry.`, actionLabel: "Ban 24h", danger: true, run: () => ban.mutate(member.id) })}
+                onUnban={() => confirm({ title: "Lift ban", body: `Unban ${member.adminLabel || member.deviceName || member.id} and restore active status?`, actionLabel: "Unban", run: () => action.mutate({ userId: member.id, act: "unban" }) })}
+                onReset={() => confirm({ title: "Reset stats", body: `Delete quest events and zero totals for ${member.adminLabel || member.deviceName || member.id}?`, actionLabel: "Reset", run: () => action.mutate({ userId: member.id, act: "reset" }) })}
+                onPurge={() => confirm({ title: "Permanent GDPR purge", body: `Delete profile, quest history, telemetry, and moderation rows for ${member.adminLabel || member.deviceName || member.id}? This cannot be undone.`, actionLabel: "Purge", danger: true, run: () => action.mutate({ userId: member.id, act: "purge" }) })}
               />
             ))}
           </tbody>
@@ -280,22 +292,56 @@ export default function Members() {
           <span>
             {fmt(rows.length)} member{rows.length === 1 ? "" : "s"} · Synced {new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} / D1
           </span>
-          <Button
-            small
-            variant="danger-ghost"
-            disabled={selected.size === 0}
-            onClick={() =>
-              confirm({
-                title: "Bulk ban & wipe scores",
-                body: `Permanently ban ${selected.size} member${selected.size === 1 ? "" : "s"}, wipe their scores, and hide their profiles?`,
-                actionLabel: `Ban & wipe (${selected.size})`,
-                danger: true,
-                run: () => bulkBan.mutate([...selected]),
-              })
-            }
-          >
-            {selected.size > 0 ? `Bulk Ban & Wipe Scores (${selected.size})` : "Bulk Ban & Wipe Scores"}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              small
+              variant="ghost"
+              disabled={selected.size === 0}
+              onClick={() => {
+                const names = rows
+                  .filter((r) => selected.has(r.id))
+                  .slice(0, 6)
+                  .map((r) => r.adminLabel || r.deviceName || r.id.slice(0, 12))
+                  .join(", ");
+                confirm({
+                  title: "Bulk unban selected users",
+                  body: `Lift active bans and restore status for ${selected.size} user${selected.size === 1 ? "" : "s"}: ${names}${selected.size > 6 ? "…" : ""}?`,
+                  actionLabel: `Unban (${selected.size})`,
+                  run: async () => {
+                    for (const uid of [...selected]) {
+                      await post("/api/admin/members/action", { userId: uid, action: "unban" }).catch(() => undefined);
+                    }
+                    toast(`Unbanned ${selected.size} member(s).`, "ok");
+                    setSelected(new Set());
+                    invalidate();
+                  },
+                });
+              }}
+            >
+              {selected.size > 0 ? `Unban Selected (${selected.size})` : "Unban Selected"}
+            </Button>
+            <Button
+              small
+              variant="danger-ghost"
+              disabled={selected.size === 0}
+              onClick={() => {
+                const names = rows
+                  .filter((r) => selected.has(r.id))
+                  .slice(0, 6)
+                  .map((r) => r.adminLabel || r.deviceName || r.id.slice(0, 12))
+                  .join(", ");
+                confirm({
+                  title: "Bulk PERM ban & wipe scores",
+                  body: `Permanently ban ${selected.size} user${selected.size === 1 ? "" : "s"} (${names}${selected.size > 6 ? "…" : ""}) and PERMANENTLY wipe their quest events & Orb totals?`,
+                  actionLabel: `Perm ban & wipe (${selected.size})`,
+                  danger: true,
+                  run: () => bulkBan.mutate([...selected]),
+                });
+              }}
+            >
+              {selected.size > 0 ? `Bulk Ban & Wipe (${selected.size})` : "Bulk Ban & Wipe"}
+            </Button>
+          </div>
         </div>
       </Panel>
 
@@ -325,9 +371,10 @@ export default function Members() {
                   events={events.data?.events ?? []}
                   onClose={() => setDetailId(null)}
                   onAction={(act, reason) => action.mutate({ userId: detailId, act, reason })}
+                  onSaveLabel={(label, note) => saveLabel.mutate({ userId: detailId, label, note })}
                   onExport={() => exportMember(detailId)}
                   onRevoke={(eventId) => revokeEvent.mutate({ userId: detailId, eventId })}
-                  busy={action.isPending}
+                  busy={action.isPending || saveLabel.isPending}
                 />
               )}
             </motion.aside>
@@ -351,6 +398,7 @@ function MemberRowEl({
   onOpen,
   onFlag,
   onBan,
+  onUnban,
   onReset,
   onPurge,
 }: {
@@ -360,11 +408,13 @@ function MemberRowEl({
   onOpen: () => void;
   onFlag: () => void;
   onBan: () => void;
+  onUnban: () => void;
   onReset: () => void;
   onPurge: () => void;
 }) {
   const status = memberStatus(member);
   const risk = member.riskScore;
+  const isBanned = Boolean(member.banMode) || member.status === "banned";
   return (
     <tr className={`cursor-pointer transition-colors hover:bg-white/[0.025] ${selected ? "bg-ion-2/[0.06]" : ""}`} onClick={onOpen}>
       <td className="px-4 py-2.5" onClick={(event) => event.stopPropagation()}>
@@ -378,7 +428,7 @@ function MemberRowEl({
       </td>
       <td className="px-3 py-2.5">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-ink">{member.deviceName || member.deviceLabel || "Anonymous device"}</span>
+          <span className="font-semibold text-ink">{member.adminLabel || member.deviceName || member.deviceLabel || "Anonymous device"}</span>
           {member.deviceCode && (
             <button
               type="button"
@@ -387,13 +437,17 @@ function MemberRowEl({
                 void navigator.clipboard?.writeText(member.deviceCode ?? member.id);
               }}
               title={`Copy device ID (${member.id})`}
-              className="rounded border border-ion/30 bg-ion/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ion hover:bg-ion/20"
+              className="rounded border border-line-2 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-2 hover:bg-white/[0.08]"
             >
               {member.deviceCode}
             </button>
           )}
         </div>
-        <div className="font-mono text-[10.5px] text-faint">{member.id}</div>
+        <div className="font-mono text-[10.5px] text-faint">
+          {member.adminLabel && member.deviceName ? `${member.deviceName} · ` : ""}
+          {member.id}
+        </div>
+        {member.adminNote && <div className="mt-0.5 truncate text-[10.5px] text-mute">{member.adminNote}</div>}
       </td>
       <td className="px-3 py-2.5">
         <div className="flex items-center gap-2">
@@ -411,8 +465,12 @@ function MemberRowEl({
       <td className="px-4 py-2.5" onClick={(event) => event.stopPropagation()}>
         <div className="flex justify-end gap-1.5">
           <Button small variant="primary" onClick={onOpen}>Inspect</Button>
+          {isBanned ? (
+            <Button small variant="ghost" onClick={onUnban}>Unban</Button>
+          ) : (
+            <Button small variant="danger" onClick={onBan}>Ban</Button>
+          )}
           <Button small onClick={onFlag}>Flag</Button>
-          <Button small variant="danger" onClick={onBan}>Ban</Button>
           <Button small onClick={onReset}>Reset</Button>
           <Button small variant="danger-ghost" onClick={onPurge}>Purge</Button>
         </div>
@@ -426,6 +484,7 @@ function MemberDrawer({
   events,
   onClose,
   onAction,
+  onSaveLabel,
   onExport,
   onRevoke,
   busy,
@@ -434,17 +493,27 @@ function MemberDrawer({
   events: MemberEventRow[];
   onClose: () => void;
   onAction: (action: string, reason?: string) => void;
+  onSaveLabel: (label: string, note: string) => void;
   onExport: () => void;
   onRevoke: (eventId: string) => void;
   busy: boolean;
 }) {
   const member = detail.member;
+  const isBanned = Boolean(member.banMode) || member.status === "banned" || detail.bans.length > 0;
+  const [labelInput, setLabelInput] = useState(member.adminLabel || "");
+  const [noteInput, setNoteInput] = useState(member.adminNote || "");
+
+  useEffect(() => {
+    setLabelInput(member.adminLabel || "");
+    setNoteInput(member.adminNote || "");
+  }, [member.id, member.adminLabel, member.adminNote]);
+
   return (
     <div>
       <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-panel/95 px-5 py-3.5 backdrop-blur">
         <div>
-          <div className="micro-label text-ion">Member 360</div>
-          <div className="text-[15px] font-semibold">{member.deviceLabel || "Anonymous device"}</div>
+          <div className="micro-label text-faint">Member 360</div>
+          <div className="text-[15px] font-semibold">{member.adminLabel || member.deviceName || member.deviceLabel || "Anonymous device"}</div>
         </div>
         <button type="button" onClick={onClose} className="rounded p-1.5 text-mute transition-colors hover:bg-white/5 hover:text-ink" aria-label="Close member panel">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 5 14 14M19 5 5 19" /></svg>
@@ -452,6 +521,28 @@ function MemberDrawer({
       </div>
 
       <div className="space-y-4 p-5">
+        <div className="rounded-lg border border-line bg-panel-2/40 p-3">
+          <div className="micro-label mb-2">Admin nickname &amp; note (private)</div>
+          <input
+            value={labelInput}
+            onChange={(event) => setLabelInput(event.target.value)}
+            placeholder="e.g. My MacBook, Friend PC, Test VM"
+            maxLength={64}
+            className="mb-2 w-full rounded-md border border-line-2 bg-void px-2.5 py-1.5 text-[12.5px] text-ink outline-none placeholder:text-faint"
+          />
+          <div className="flex gap-2">
+            <input
+              value={noteInput}
+              onChange={(event) => setNoteInput(event.target.value)}
+              placeholder="Optional note…"
+              maxLength={280}
+              className="flex-1 rounded-md border border-line-2 bg-void px-2.5 py-1.5 text-[11.5px] text-ink-2 outline-none placeholder:text-faint"
+            />
+            <Button small variant="primary" disabled={busy} onClick={() => onSaveLabel(labelInput.trim(), noteInput.trim())}>
+              Save
+            </Button>
+          </div>
+        </div>
         <div className="flex flex-wrap gap-2">
           <Pill tone={memberStatus(member).tone}>{memberStatus(member).label}</Pill>
           {member.isApproved && <Pill tone="ok">Beta Approved</Pill>}
@@ -525,6 +616,11 @@ function MemberDrawer({
         </div>
 
         <div className="grid grid-cols-2 gap-2 border-t border-line pt-4">
+          {isBanned && (
+            <Button small variant="primary" disabled={busy} onClick={() => onAction("unban")}>
+              Unban &amp; Restore
+            </Button>
+          )}
           <Button small disabled={busy} onClick={() => onAction("set_approved", member.isApproved ? "0" : "1")}>
             {member.isApproved ? "Revoke Beta Claim" : "Approve Beta Claim"}
           </Button>

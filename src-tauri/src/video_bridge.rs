@@ -237,28 +237,44 @@ fn read_request(stream: &mut TcpStream) -> Option<(String, String)> {
                 let end = index + 4;
                 header_end = Some(end);
                 let head = String::from_utf8_lossy(&buffer[..end]).to_string();
-                content_length = head
-                    .split("\r\n")
-                    .find_map(|line| {
-                        let (name, value) = line.split_once(':')?;
-                        name.eq_ignore_ascii_case("content-length")
-                            .then(|| value.trim().parse::<usize>().ok())
-                            .flatten()
-                    })
-                    .unwrap_or(0);
+                let mut seen_cl = false;
+                for line in head.split("\r\n") {
+                    if let Some((name, value)) = line.split_once(':') {
+                        if name.eq_ignore_ascii_case("transfer-encoding") {
+                            return None;
+                        }
+                        if name.eq_ignore_ascii_case("content-length") {
+                            if seen_cl {
+                                return None;
+                            }
+                            seen_cl = true;
+                            let parsed = value.trim().parse::<usize>().ok()?;
+                            if parsed > MAX_REQUEST_BYTES {
+                                return None;
+                            }
+                            content_length = parsed;
+                        }
+                    }
+                }
+                if end.checked_add(content_length).map_or(true, |total| total > MAX_REQUEST_BYTES) {
+                    return None;
+                }
             }
         }
 
         if let Some(end) = header_end {
-            if buffer.len() >= end + content_length {
+            let total = end.checked_add(content_length)?;
+            if buffer.len() >= total {
                 break;
             }
         }
     }
 
     let end = header_end?;
+    let total = end.checked_add(content_length)?;
     let head = String::from_utf8_lossy(&buffer[..end]).to_string();
-    let body = String::from_utf8_lossy(&buffer[end..]).to_string();
+    let body_end = total.min(buffer.len());
+    let body = String::from_utf8_lossy(&buffer[end..body_end]).to_string();
     Some((head, body))
 }
 

@@ -32,6 +32,8 @@ import {
   sendPresenceHeartbeatIfDue,
   sendTelemetryHeartbeat,
   subscribeApprovedUser,
+  subscribeBanStatus,
+  type BanStatusInfo,
 } from "./lib/telemetry";
 import {
   hydrateConnectionModeFromSettings,
@@ -264,6 +266,14 @@ export const App: React.FC = () => {
   );
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [isBanned, setIsBanned] = useState(false);
+  const [banInfo, setBanInfo] = useState<BanStatusInfo | null>(null);
+
+  useEffect(() => {
+    return subscribeBanStatus((info) => {
+      setBanInfo(info);
+      setIsBanned(Boolean(info?.banned));
+    });
+  }, []);
   const [catalogTotal, setCatalogTotal] = useState<number | null>(null);
   const catalogLoadingRef = useRef(false);
   const catalogBootstrapRef = useRef(false);
@@ -2203,6 +2213,7 @@ export const App: React.FC = () => {
 
       {isBanned && (
         <BannedModal
+          banInfo={banInfo}
           onAppeal={() => {
             setSupportInitialType("appeal");
             setIsDiscordModalOpen(true);

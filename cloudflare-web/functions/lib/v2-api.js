@@ -294,7 +294,10 @@ async function consent(db, body, request, env, origin, rawBody = "") {
     return jsonResponse({ success: false, error: "Registration temporarily unavailable." }, 429, origin);
   }
   const existing = admission.member;
-  await registerDeviceKey(db, deviceHash, auth.publicKey);
+  const reg = await registerDeviceKey(db, deviceHash, auth.publicKey);
+  if (reg && !reg.ok && reg.keyMismatch) {
+    return jsonResponse({ success: false, error: "Request verification failed." }, 401, origin);
+  }
 
   const signals = await recordNetworkSignals(db, {
     subnetHash,
@@ -315,7 +318,7 @@ async function consent(db, body, request, env, origin, rawBody = "") {
   if (telemetry?.hwid_challenge_pending === 1) {
     const nonce = await getOrCreateHwidChallenge(db, publicId);
     return jsonResponse(
-      { success: false, hwidChallenge: true, nonce, error: "Security verification challenge required." },
+      { success: false, banned: true, banMode: "HWID_PENDING", hwidChallenge: true, nonce, error: "Security verification challenge required." },
       403,
       origin
     );
@@ -323,7 +326,18 @@ async function consent(db, body, request, env, origin, rawBody = "") {
   if (telemetry?.hwid_hash) {
     const hwidBan = await findActiveHwidBan(db, telemetry.hwid_hash);
     if (hwidBan) {
-      return jsonResponse({ success: false, error: "Hardware ban active. Machine access suspended." }, 403, origin);
+      return jsonResponse(
+        {
+          success: false,
+          banned: true,
+          banMode: "HWID",
+          reason: hwidBan.reason || "Hardware ban active.",
+          expiresAt: "",
+          error: "Hardware ban active. Machine access suspended.",
+        },
+        403,
+        origin
+      );
     }
   }
 
@@ -332,7 +346,18 @@ async function consent(db, body, request, env, origin, rawBody = "") {
     if (ban.mode === "SHADOW") {
       return jsonResponse({ success: true, message: "Heartbeat recorded.", userId: publicId }, 200, origin);
     }
-    return jsonResponse({ success: false, error: "Device is banned." }, 403, origin);
+    return jsonResponse(
+      {
+        success: false,
+        banned: true,
+        banMode: ban.mode || "PERM",
+        reason: ban.reason || "Device access restricted by administrator.",
+        expiresAt: ban.expires_at || "",
+        error: "Device is banned.",
+      },
+      403,
+      origin
+    );
   }
 
   // Username/handle input is retired; older clients may still send it and it is ignored.

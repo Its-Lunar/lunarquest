@@ -1,15 +1,20 @@
 import React, { useState } from "react";
 import { ShieldAlert, Trash2, MessageSquare } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
-import { eraseTelemetryData } from "../../lib/telemetry";
+import { eraseTelemetryData, type BanStatusInfo } from "../../lib/telemetry";
 
 interface BannedModalProps {
+  banInfo?: BanStatusInfo | null;
   onAppeal: () => void;
 }
 
-export const BannedModal: React.FC<BannedModalProps> = ({ onAppeal }) => {
+export const BannedModal: React.FC<BannedModalProps> = ({ banInfo, onAppeal }) => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteStatus, setDeleteStatus] = useState<string | null>(null);
+  const mode = (banInfo?.mode || "HWID").toUpperCase();
+  const isTemp = mode === "TEMP";
+  const badgeText = isTemp ? "Temporary Ban" : mode === "PERM" ? "Permanent Ban" : "HWID Locked";
+  const expiryText = banInfo?.expiresAt ? new Date(banInfo.expiresAt).toLocaleString() : "";
 
   const handleDeleteData = async () => {
     if (!window.confirm("Are you sure you want to delete all cloud and local data? This action is permanent and cannot be undone.")) {
@@ -52,30 +57,36 @@ export const BannedModal: React.FC<BannedModalProps> = ({ onAppeal }) => {
           </div>
           <div>
             <h2 className="text-base font-semibold text-white tracking-tight flex items-center gap-2">
-              Hardware Suspension Active
+              Access Suspended
               <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-red-300 border border-red-500/30">
-                HWID Locked
+                {badgeText}
               </span>
             </h2>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              Access to LunarQuest emulation and network services has been restricted.
+              Access to LunarQuest emulation and online services has been restricted by an administrator.
             </p>
           </div>
         </div>
 
         <div className="my-5 space-y-3 text-xs leading-relaxed text-[var(--text-secondary)]">
           <p>
-            An administrative sanction or automated integrity trigger has suspended this hardware footprint. Game emulation sessions, runner process naming, and Rich Presence bridging are disabled.
+            {banInfo?.reason || "An administrative sanction or integrity check has suspended this device."}
           </p>
           <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-3 space-y-1 font-mono text-[11px]">
             <div className="text-[var(--text-tertiary)] flex justify-between">
               <span>Sanction Type:</span>
-              <span className="text-red-400 font-semibold">PERMANENT HWID LOCK</span>
+              <span className="text-red-400 font-semibold">{badgeText.toUpperCase()}</span>
             </div>
             <div className="text-[var(--text-tertiary)] flex justify-between">
               <span>Enforcement:</span>
-              <span className="text-white">Kernel &amp; Edge Ledger</span>
+              <span className="text-white">Edge API &amp; Local App</span>
             </div>
+            {isTemp && expiryText && (
+              <div className="text-[var(--text-tertiary)] flex justify-between">
+                <span>Expires:</span>
+                <span className="text-white">{expiryText}</span>
+              </div>
+            )}
           </div>
           {deleteStatus && (
             <div className="rounded-md bg-red-500/10 border border-red-500/20 p-2.5 text-[11px] text-red-300">

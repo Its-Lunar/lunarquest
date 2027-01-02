@@ -60,7 +60,11 @@ export async function sha256Hex(value) {
 }
 
 export function hexToBytes(hex) {
-  const pairs = String(hex || "").match(/.{1,2}/g);
+  const raw = String(hex || "").trim();
+  if (!raw || raw.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(raw)) {
+    return new Uint8Array([]);
+  }
+  const pairs = raw.match(/.{2}/g);
   return new Uint8Array(pairs ? pairs.map((byte) => parseInt(byte, 16)) : []);
 }
 
@@ -607,11 +611,13 @@ export async function readShieldedJson(request, maxLength = 16384) {
 /* ------------------------------------------------------------------ */
 
 export async function consumeRateLimit(db, key, amount, limit, windowSeconds, bucket) {
-  // Opportunistic GC: one in every 64 buckets clears rows that can no longer influence
-  // any decision, so `rate_limits` cannot grow without bound.
-  if (bucket % 64 === 0) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expiresAt = (bucket + 2) * windowSeconds;
+  // Opportunistic GC using absolute Unix expiry seconds so short-window callers
+  // never wipe longer-window limits or daily cost circuit breakers.
+  if (bucket % 64 === 0 && (crypto.getRandomValues(new Uint8Array(1))[0] < 16)) {
     try {
-      await db.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(bucket - 2).run();
+      await db.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(nowSec).run();
     } catch {
       // Cleanup is best-effort; never fail an ingestion because of it.
     }
@@ -620,7 +626,7 @@ export async function consumeRateLimit(db, key, amount, limit, windowSeconds, bu
     .prepare(
       "INSERT INTO rate_limits (rate_key, window_start, count) VALUES (?, ?, ?) ON CONFLICT(rate_key) DO UPDATE SET count = count + ? RETURNING count"
     )
-    .bind(key, bucket, amount, amount)
+    .bind(key, expiresAt, amount, amount)
     .first();
   return Number(row?.count || 0) <= limit;
 }
