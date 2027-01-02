@@ -40,11 +40,11 @@ export function SectionHeader({
   children?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
       <div>
-        <div className="micro-label mb-1.5 text-ion">{kicker}</div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <p className="mt-1 max-w-2xl text-[13px] text-mute">{description}</p>
+        <div className="micro-label mb-1 text-faint">{kicker}</div>
+        <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">{title}</h1>
+        <p className="mt-0.5 max-w-2xl text-[12.5px] text-mute">{description}</p>
       </div>
       {children && <div className="flex items-center gap-2">{children}</div>}
     </div>

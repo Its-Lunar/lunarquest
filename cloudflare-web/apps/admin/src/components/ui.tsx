@@ -31,10 +31,10 @@ export function Panel({
   return (
     <section className={`panel relative overflow-hidden ${className}`}>
       {(label || title || actions) && (
-        <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-3.5">
-          <div>
-            {label && <div className="micro-label mb-1">{label}</div>}
-            {title && <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-ink">{title}</h2>}
+        <header className="flex items-center justify-between gap-4 border-b border-line px-4 py-3">
+          <div className="min-w-0">
+            {label && <div className="micro-label mb-0.5">{label}</div>}
+            {title && <h2 className="truncate text-[13.5px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>
