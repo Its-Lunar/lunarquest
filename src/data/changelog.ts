@@ -18,11 +18,41 @@ export { CURRENT_VERSION } from "./version";
 
 export const CHANGELOG_HISTORY: ReleaseEntry[] = [
   {
+    version: "4.1.3",
+    title: "Online vs. Offline Mode, Live Presence Accuracy & Legal Updates",
+    date: "January 2, 2027",
+    releaseType: "patch",
+    isLatest: true,
+    summary:
+      "Introduces selectable Online (default) and Offline (local-only) operating modes during onboarding and in Settings, improves live presence heartbeat accuracy while the app is open, and updates legal disclosures for both modes.",
+    highlights: [
+      {
+        type: "feat",
+        description:
+          "Added Online (default) vs. Offline mode selector in Onboarding and Settings → General. Offline mode disables telemetry heartbeats, security/ban sync, remote quest catalog sync, runtime config sync, automatic updates, and Support Desk submission/tracking while keeping local emulation working.",
+      },
+      {
+        type: "perf",
+        description:
+          "Improved Online mode presence accuracy with 2-minute heartbeats plus throttled focus, visibility, and network reconnect pulses so active users are counted reliably.",
+      },
+      {
+        type: "legal",
+        description:
+          "Updated Privacy Policy (§7.8), Data Collection Charter (§4), and Terms of Service (§5.1) to document Online continuous security/operational telemetry vs. Offline local-only operation, and bumped ONBOARDING_POLICY_VERSION to v3.",
+      },
+      {
+        type: "ui",
+        description:
+          "Redesigned the admin console (lunarquest-admin.pages.dev) into a distinct monochrome horizontal top-navigation operations console.",
+      },
+    ],
+  },
+  {
     version: "4.1.2",
     title: "LARP Studio Rebuild & Live Presence Sync",
     date: "December 29, 2026",
     releaseType: "patch",
-    isLatest: true,
     summary:
       "Rebuilds LARP Studio into a clean modular architecture with Compose, contextual Valorant, and searchable Vault tabs, live-vs-dirty broadcast feedback, working auto-resume on launch, inline URL validation, and Copy JSON.",
     highlights: [

@@ -8,6 +8,7 @@ Milestones: `1.0.x` process emulation and IPC foundation · `1.1.x` 25,000+ game
 
 Every release, newest first:
 
+* `4.1.3` (Online vs. Offline Mode, Live Presence Accuracy & Legal Updates)
 * `4.1.2` (LARP Studio Rebuild & Live Presence Sync)
 * `4.1.1` (Support Ticket Tracker, One Device One Account & Console Quest Handling)
 * `4.1.0` (Live Telemetry Heartbeat, Auto-Refreshing Registry & Mission Control v2)
@@ -100,7 +101,16 @@ Every release, newest first:
 
 ---
 
-## [4.1.2] - 2026-12-29 (Current Release)
+## [4.1.3] - 2027-01-02 (Current Release)
+
+Online (default) vs. Offline operating modes, improved live presence accuracy, updated legal disclosures, and the redesigned horizontal top-navigation admin console.
+
+* **feat:** Added selectable Online (default) vs. Offline (local-only) mode during Onboarding and under Settings → General. Offline mode disables telemetry heartbeats, security/ban sync, remote quest sync, runtime config sync, automatic updates, and Support Desk submission/tracking while keeping local emulation working.
+* **perf:** Improved Online mode presence accuracy with 2-minute heartbeats plus throttled focus, visibility, and network reconnect pulses.
+* **legal:** Updated Privacy Policy (§7.8), Data Collection Charter (§4), and Terms of Service (§5.1) for Online vs. Offline modes; bumped `ONBOARDING_POLICY_VERSION` to `3`.
+* **ui:** Redesigned `lunarquest-admin.pages.dev` into a monochrome horizontal top-navigation operations console.
+
+## [4.1.2] - 2026-12-29
 
 Rebuilds **LARP Studio** into a clean modular **Presence Studio** with `Compose`, contextual `Valorant`, and searchable `Vault` tabs, **Live · Synced** vs **Unsaved changes** feedback, working **auto-resume on launch**, inline `https://` validation, and one-click **Copy JSON**.
 
