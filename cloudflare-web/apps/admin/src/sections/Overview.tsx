@@ -4,6 +4,8 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { api, post } from "@/api/client";
 import { SectionHeader, SectionState } from "@/components/shell";
 import { Button, Empty, Panel, Pill, Segmented, Toggle } from "@/components/ui";
+import { SpotlightCard } from "@/components/motion";
+import { AdminVelocityMarquee } from "@/components/spatial/AdminVelocityMarquee";
 import { useApp } from "@/hooks/useApp";
 import type { GitHubTelemetryResponse, OverviewResponse, SupportRow } from "@/api/types";
 
@@ -101,8 +103,22 @@ export default function Overview({
         </div>
       )}
 
+      {/* Live Scroll-Velocity Telemetry Ticker */}
+      <AdminVelocityMarquee
+        items={[
+          `USERS ${fmt(users?.total ?? data?.stats.totalMembers ?? 0)}`,
+          `ACTIVE 24H ${fmt(users?.active24h ?? data?.stats.activeDevices24h ?? 0)}`,
+          `LIVE NOW ${fmt(users?.active5m ?? 0)}`,
+          `TOTAL ORBS ${fmt(orbs?.total ?? data?.stats.totalOrbs ?? 0)}`,
+          `QUESTS ${fmt(quests?.total ?? data?.stats.totalQuests ?? 0)}`,
+          `ACTIVE CAMPAIGNS ${fmt(data?.counts.liveCampaigns ?? 0)}/${fmt(data?.counts.campaigns ?? 0)}`,
+          `OPEN TICKETS ${fmt(data?.counts.openSupport ?? 0)}`,
+          `BATCH ${data?.latencyMs ?? "—"} MS`,
+        ]}
+      />
+
       {/* Primary KPI Grid: Users (Total / Active / Dead), Orbs, Quests, Support, GitHub */}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line/80 backdrop-blur-md md:grid-cols-4">
         <MetricCell
           label="Total Users"
           value={fmt(users?.total ?? data?.stats.totalMembers ?? 0)}
@@ -410,16 +426,20 @@ function MetricCell({
   onClick?: () => void;
 }) {
   const color = tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : tone === "info" ? "text-ion" : "text-ink";
+  const rgb = tone === "ok" ? "0, 240, 255" : tone === "warn" ? "234, 179, 8" : "124, 92, 255";
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="bg-panel px-5 py-4 text-left transition-colors hover:bg-panel-2"
-    >
-      <div className="text-[10.5px] font-medium uppercase tracking-wider text-mute">{label}</div>
-      <div className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${color}`}>{value}</div>
-      <div className="mt-1 truncate font-mono text-[10.5px] text-faint">{sub}</div>
-    </button>
+    <SpotlightCard className="bg-panel/85 backdrop-blur-md" rgb={rgb} radius={210}>
+      <button
+        type="button"
+        data-magnetic=""
+        onClick={onClick}
+        className="relative z-10 w-full px-5 py-4 text-left transition-colors hover:bg-panel-2/40"
+      >
+        <div className="text-[10.5px] font-medium uppercase tracking-wider text-mute">{label}</div>
+        <div className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${color}`}>{value}</div>
+        <div className="mt-1 truncate font-mono text-[10.5px] text-faint">{sub}</div>
+      </button>
+    </SpotlightCard>
   );
 }
 

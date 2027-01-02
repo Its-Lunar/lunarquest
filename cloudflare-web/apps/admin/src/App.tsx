@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { api, post } from "@/api/client";
@@ -6,9 +6,15 @@ import { AppProvider, useApp } from "@/hooks/useApp";
 import { CommandPalette, isSessionError, type PaletteAction } from "@/components/shell";
 import { Pill } from "@/components/ui";
 import { EdgePulse } from "@/components/motion";
+import { AdminSpatialProvider } from "@/components/spatial/AdminSpatialProvider";
+import { AdminPreloader } from "@/components/spatial/AdminPreloader";
+import { AdminMagneticCursor } from "@/components/spatial/AdminMagneticCursor";
+import { AdminTelemetryHud } from "@/components/spatial/AdminTelemetryHud";
 import { useFocusTrap } from "@/components/useFocusTrap";
 import { useOverlay } from "@/components/useOverlay";
 import { isTopOverlay } from "@/components/overlay";
+
+const LazyAdminScene = lazy(() => import("@/components/spatial/AdminScene"));
 
 import OverviewSection from "@/sections/Overview";
 import EconomySection from "@/sections/Economy";
@@ -83,7 +89,7 @@ function LoginGate({ onAuthed }: { onAuthed: () => void }) {
   });
 
   return (
-    <main className="grid min-h-full place-items-center p-6">
+    <main className="relative z-10 grid min-h-screen place-items-center p-6">
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
@@ -91,7 +97,7 @@ function LoginGate({ onAuthed }: { onAuthed: () => void }) {
         className="w-full max-w-sm"
       >
         <form
-          className="panel p-7 text-center"
+          className="panel p-7 text-center shadow-[0_32px_90px_-30px_rgba(0,0,0,0.85)] backdrop-blur-xl"
           onSubmit={(event) => {
             event.preventDefault();
             if (!password || pending) return;
@@ -297,7 +303,7 @@ function Dashboard({ onSessionLost }: { onSessionLost: (message: string) => void
 
   return (
     <>
-      <div id="mc-shell" className="flex min-h-full">
+      <div id="mc-shell" className="relative z-10 flex min-h-screen">
       <a
         href="#mission-main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:rounded-lg focus:bg-ion-2 focus:px-3 focus:py-1.5 focus:text-sm focus:text-white"
@@ -537,33 +543,47 @@ function Root() {
 
   if (authed === null) {
     return (
-      <main className="grid min-h-full place-items-center">
+      <main className="relative z-10 grid min-h-screen place-items-center">
         <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1.1, ease: "linear" }} className="size-8 rounded-full border-2 border-line-2 border-t-ion" />
       </main>
     );
   }
 
-  return authed ? (
-    <Dashboard
-      key={banner}
-      onSessionLost={(message) => {
-        setBanner(message);
-        setAuthed(false);
-        void queryClient.removeQueries();
-      }}
-    />
-  ) : (
-    <div className="min-h-full">
-      {banner && <div className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-center text-xs text-warn">{banner}</div>}
-      <LoginGate onAuthed={() => { setBanner(""); setAuthed(true); void queryClient.invalidateQueries(); }} />
-    </div>
+  return (
+    <>
+      <AdminPreloader />
+      <AdminMagneticCursor />
+      <Suspense fallback={<div className="mc-spatial-fallback" aria-hidden="true" />}>
+        <LazyAdminScene dimmed={Boolean(authed)} />
+      </Suspense>
+      {authed ? (
+        <>
+          <Dashboard
+            key={banner}
+            onSessionLost={(message) => {
+              setBanner(message);
+              setAuthed(false);
+              void queryClient.removeQueries();
+            }}
+          />
+          <AdminTelemetryHud />
+        </>
+      ) : (
+        <div className="relative z-10 min-h-screen">
+          {banner && <div className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-center text-xs text-warn">{banner}</div>}
+          <LoginGate onAuthed={() => { setBanner(""); setAuthed(true); void queryClient.invalidateQueries(); }} />
+        </div>
+      )}
+    </>
   );
 }
 
 export default function App() {
   return (
-    <AppProvider>
-      <Root />
-    </AppProvider>
+    <AdminSpatialProvider>
+      <AppProvider>
+        <Root />
+      </AppProvider>
+    </AdminSpatialProvider>
   );
 }

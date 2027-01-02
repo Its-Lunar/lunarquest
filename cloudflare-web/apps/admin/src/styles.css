@@ -88,7 +88,18 @@ body::after {
 }
 
 @utility panel {
-  @apply rounded-panel border border-line bg-panel;
+  @apply rounded-panel border border-line bg-panel/80 backdrop-blur-md;
+}
+
+.mc-spatial-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 50% at 50% 25%, rgba(124, 92, 255, 0.14), transparent 68%),
+    radial-gradient(45% 40% at 75% 70%, rgba(0, 240, 255, 0.08), transparent 72%),
+    var(--color-void);
 }
 
 @utility micro-label {

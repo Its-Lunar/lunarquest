@@ -141,14 +141,14 @@ export const HeroStage: React.FC<HeroStageProps> = ({ onExploreClick, isScrolled
 
         <div className="lq-hero-face-reassurance">
           <span>
-            Source-Available (All Rights Reserved) &middot;{" "}
+            Retired upstream &middot; Open source (MIT) &middot;{" "}
             <a
-              href="https://github.com/Its-Lunar/lunarquest"
+              href="https://github.com/The-Lunar-Org/lunarquest"
               target="_blank"
               rel="noopener noreferrer"
               className="underline decoration-white/30 underline-offset-4 hover:text-white"
             >
-              GitHub
+              Fork on GitHub
             </a>
             {" "}&middot;{" "}
             <a
