@@ -210,7 +210,7 @@ const GuideVisual: React.FC<{ kind: VisualKind }> = ({ kind }) => {
           </div>
           <div className="rounded-[var(--control-radius)] border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-2">
             <div className="truncate font-mono text-[8.5px] text-[var(--text-secondary)]">IPC only · no process</div>
-            <div className="mt-0.5 font-mono text-[7.5px] uppercase text-[var(--text-tertiary)]">Protected or LARP sessions</div>
+            <div className="mt-0.5 font-mono text-[7.5px] uppercase text-[var(--text-tertiary)]">Protected sessions</div>
           </div>
         </MockFrame>
       );

@@ -1929,7 +1929,7 @@ export const App: React.FC = () => {
     },
     onNavigate: (index) => {
       const view = VIEWS[index];
-      if (view) navigate(view.id);
+      if (view && !runtimeHiddenViews.includes(view.id)) navigate(view.id);
     },
     onEscape: () => setIsPaletteOpen(false),
   });

@@ -1,6 +1,6 @@
 [package]
 name = "lunarquest-runner-windows"
-version = "4.1.5"
+version = "4.1.6"
 edition = "2021"
 authors = ["The Lunar Org"]
 

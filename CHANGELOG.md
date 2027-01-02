@@ -8,6 +8,7 @@ Milestones: `1.0.x` process emulation and IPC foundation · `1.1.x` 25,000+ game
 
 Every release, newest first:
 
+* `4.1.6` (LARP Studio Disabled by Default)
 * `4.1.5` (Principal Security Audit Hardening — Edge & Rust Core)
 * `4.1.4` (Ban Enforcement Fix, Realistic LARP Presets, Device Labels & Security Hardening)
 * `4.1.3` (Online vs. Offline Mode, Live Presence Accuracy & Legal Updates)
@@ -103,7 +104,14 @@ Every release, newest first:
 
 ---
 
-## [4.1.5] - 2027-01-02 (Current Release)
+## [4.1.6] - 2027-01-02 (Current Release)
+
+Temporarily disables LARP Studio across both Online and Offline modes while keeping the underlying module intact for future re-enablement.
+
+* **ui:** Hidden LARP Studio from navigation, Orbit dock, quest cards, command palette, shortcuts, tray tooltip, setup guide copy, and onboarding copy; disabled startup auto-resume and guarded direct view/hotkey navigation.
+* **arch:** Defaulted `features.larpStudio` to `false` on client and edge runtime config so fresh installs and Offline mode match live server policy.
+
+## [4.1.5] - 2027-01-02
 
 Complete security-audit hardening pass across Cloudflare Edge and Tauri Rust core.
 

@@ -18,11 +18,31 @@ export { CURRENT_VERSION } from "./version";
 
 export const CHANGELOG_HISTORY: ReleaseEntry[] = [
   {
+    version: "4.1.6",
+    title: "LARP Studio Disabled by Default",
+    date: "January 2, 2027",
+    releaseType: "patch",
+    isLatest: true,
+    summary:
+      "Temporarily removes LARP Studio from the desktop app across both Online and Offline modes while keeping the underlying module intact for future re-enablement.",
+    highlights: [
+      {
+        type: "ui",
+        description:
+          "Disabled LARP Studio across navigation, Orbit dock, catalog cards, command palette, shortcuts, tray tooltip, setup guide copy, onboarding copy, and startup auto-resume.",
+      },
+      {
+        type: "arch",
+        description:
+          "Defaulted features.larpStudio to false on both client and edge runtime config so Offline mode and fresh installs match the live server configuration while keeping the code intact.",
+      },
+    ],
+  },
+  {
     version: "4.1.5",
     title: "Principal Security Audit Hardening (Edge & Rust Core)",
     date: "January 2, 2027",
     releaseType: "patch",
-    isLatest: true,
     summary:
       "Ships the complete follow-up security hardening pass across Cloudflare Edge and Tauri Rust core: single-use Ed25519 nonce replay protection, lq2 method/path verification, user/delete signature enforcement, offline startup hydration gating, DNS-rebinding pinning, FD-based fchmod, and loopback bridge hardening.",
     highlights: [

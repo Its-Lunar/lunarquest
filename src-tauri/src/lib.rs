@@ -3324,7 +3324,7 @@ pub fn run() {
 
             let mut builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
-                .tooltip("LunarQuest — Companion & LARP Studio")
+                .tooltip("LunarQuest — Quest Companion")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "tray_show" => {
                         #[cfg(target_os = "macos")]
