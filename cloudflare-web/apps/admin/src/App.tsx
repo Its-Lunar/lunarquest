@@ -1,20 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { api, post } from "@/api/client";
 import { AppProvider, useApp } from "@/hooks/useApp";
 import { CommandPalette, isSessionError, type PaletteAction } from "@/components/shell";
 import { Pill } from "@/components/ui";
-import { EdgePulse } from "@/components/motion";
-import { AdminSpatialProvider } from "@/components/spatial/AdminSpatialProvider";
-import { AdminPreloader } from "@/components/spatial/AdminPreloader";
-import { AdminMagneticCursor } from "@/components/spatial/AdminMagneticCursor";
-import { AdminTelemetryHud } from "@/components/spatial/AdminTelemetryHud";
 import { useFocusTrap } from "@/components/useFocusTrap";
 import { useOverlay } from "@/components/useOverlay";
 import { isTopOverlay } from "@/components/overlay";
-
-const LazyAdminScene = lazy(() => import("@/components/spatial/AdminScene"));
 
 import OverviewSection from "@/sections/Overview";
 import EconomySection from "@/sections/Economy";
@@ -89,15 +82,10 @@ function LoginGate({ onAuthed }: { onAuthed: () => void }) {
   });
 
   return (
-    <main className="relative z-10 grid min-h-screen place-items-center p-6">
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: "easeOut" }}
-        className="w-full max-w-sm"
-      >
+    <main className="grid min-h-screen place-items-center bg-void p-6">
+      <div className="w-full max-w-[360px]">
         <form
-          className="panel p-7 text-center shadow-[0_32px_90px_-30px_rgba(0,0,0,0.85)] backdrop-blur-xl"
+          className="panel rounded-xl p-7 text-center"
           onSubmit={(event) => {
             event.preventDefault();
             if (!password || pending) return;
@@ -106,18 +94,25 @@ function LoginGate({ onAuthed }: { onAuthed: () => void }) {
             login.mutate(undefined, { onSettled: () => setPending(false) });
           }}
         >
-          <img src="/lunar-mark.svg" alt="LunarQuest" className="mx-auto mb-4 size-10" />
+          <div className="mx-auto mb-5 grid size-10 place-items-center rounded-[10px] border border-line-2 bg-panel-2">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M15.8 3.6a8.6 8.6 0 1 0 4.6 15.2A7.2 7.2 0 0 1 11.4 6a7.1 7.1 0 0 1 4.4-2.4Z"
+                fill="#f4f4f6"
+              />
+            </svg>
+          </div>
 
-          <h1 className="text-lg font-semibold tracking-tight text-ink">
+          <h1 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
             LunarQuest Admin
           </h1>
-          <p className="mt-1 text-xs text-mute">
-            Sign in with admin key
+          <p className="mt-1 text-[12.5px] text-mute">
+            Enter your administrator key to continue
           </p>
 
           <div className="mt-6 text-left">
-            <label htmlFor="password" className="sr-only">
-              Administrator key
+            <label htmlFor="password" className="mb-1.5 block text-[11px] font-medium text-mute">
+              Admin key
             </label>
             <input
               id="password"
@@ -126,15 +121,19 @@ function LoginGate({ onAuthed }: { onAuthed: () => void }) {
               autoFocus
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="Administrator key"
-              className="w-full rounded-lg border border-line-2 bg-void/60 px-3.5 py-2.5 font-mono text-sm text-ink outline-none transition-colors placeholder:text-faint focus:border-ion/50"
+              placeholder="LQ-••••••••••••"
+              className="w-full rounded-lg border border-line-2 bg-void px-3 py-2 font-mono text-[13px] text-ink outline-none transition-colors placeholder:text-faint focus:border-ion-2"
             />
             <button
               type="submit"
               disabled={pending || !password}
-              className="mt-3.5 w-full rounded-lg border border-transparent bg-ion-2 py-2.5 text-sm font-medium text-white transition-all hover:bg-ion disabled:cursor-not-allowed disabled:opacity-40"
+              className={`mt-3 w-full rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors ${
+                password && !pending
+                  ? "border-transparent bg-ink text-void hover:bg-white"
+                  : "cursor-not-allowed border-line bg-white/[0.04] text-faint"
+              }`}
             >
-              {pending ? "Verifying…" : "Sign In"}
+              {pending ? "Verifying…" : "Sign in"}
             </button>
             {error && (
               <p className="mt-3 text-center text-xs text-danger" role="status">
@@ -143,7 +142,10 @@ function LoginGate({ onAuthed }: { onAuthed: () => void }) {
             )}
           </div>
         </form>
-      </motion.div>
+        <p className="mt-4 text-center font-mono text-[10px] tracking-[0.08em] text-faint">
+          MISSION CONTROL · EDGE AUTH
+        </p>
+      </div>
     </main>
   );
 }
@@ -303,7 +305,7 @@ function Dashboard({ onSessionLost }: { onSessionLost: (message: string) => void
 
   return (
     <>
-      <div id="mc-shell" className="relative z-10 flex min-h-screen">
+      <div id="mc-shell" className="flex min-h-screen">
       <a
         href="#mission-main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:rounded-lg focus:bg-ion-2 focus:px-3 focus:py-1.5 focus:text-sm focus:text-white"
@@ -330,11 +332,8 @@ function Dashboard({ onSessionLost }: { onSessionLost: (message: string) => void
         <div className="border-t border-line px-4 py-3">
           <div className="micro-label mb-1.5">Cloudflare D1</div>
           <div className="flex items-center justify-between font-mono text-[10.5px]">
-            <span className="flex items-center gap-1.5 text-ok"><i className="dot-live size-[6px] rounded-full bg-ok" /> D1 connected</span>
-            <span className="flex items-center gap-2">
-              <EdgePulse bars={5} />
-              <span className={latency && latency > 400 ? "text-warn" : "text-mute"}>{latency ? `Ping ${latency} ms` : "—"}</span>
-            </span>
+            <span className="flex items-center gap-1.5 text-ok"><i className="dot-live rounded-full bg-ok" /> D1 connected</span>
+            <span className={latency && latency > 400 ? "text-warn" : "text-mute"}>{latency ? `Ping ${latency} ms` : "—"}</span>
           </div>
         </div>
       </aside>
@@ -543,47 +542,33 @@ function Root() {
 
   if (authed === null) {
     return (
-      <main className="relative z-10 grid min-h-screen place-items-center">
-        <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1.1, ease: "linear" }} className="size-8 rounded-full border-2 border-line-2 border-t-ion" />
+      <main className="grid min-h-screen place-items-center bg-void">
+        <div className="size-6 animate-spin rounded-full border-2 border-line-2 border-t-ink" />
       </main>
     );
   }
 
-  return (
-    <>
-      <AdminPreloader />
-      <AdminMagneticCursor />
-      <Suspense fallback={<div className="mc-spatial-fallback" aria-hidden="true" />}>
-        <LazyAdminScene dimmed={Boolean(authed)} />
-      </Suspense>
-      {authed ? (
-        <>
-          <Dashboard
-            key={banner}
-            onSessionLost={(message) => {
-              setBanner(message);
-              setAuthed(false);
-              void queryClient.removeQueries();
-            }}
-          />
-          <AdminTelemetryHud />
-        </>
-      ) : (
-        <div className="relative z-10 min-h-screen">
-          {banner && <div className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-center text-xs text-warn">{banner}</div>}
-          <LoginGate onAuthed={() => { setBanner(""); setAuthed(true); void queryClient.invalidateQueries(); }} />
-        </div>
-      )}
-    </>
+  return authed ? (
+    <Dashboard
+      key={banner}
+      onSessionLost={(message) => {
+        setBanner(message);
+        setAuthed(false);
+        void queryClient.removeQueries();
+      }}
+    />
+  ) : (
+    <div className="min-h-screen bg-void">
+      {banner && <div className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-center text-xs text-warn">{banner}</div>}
+      <LoginGate onAuthed={() => { setBanner(""); setAuthed(true); void queryClient.invalidateQueries(); }} />
+    </div>
   );
 }
 
 export default function App() {
   return (
-    <AdminSpatialProvider>
-      <AppProvider>
-        <Root />
-      </AppProvider>
-    </AdminSpatialProvider>
+    <AppProvider>
+      <Root />
+    </AppProvider>
   );
 }

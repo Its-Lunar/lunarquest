@@ -17,34 +17,34 @@
 }
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Surfaces — Dark Luxury Obsidian */
-  --color-void: #070709;
-  --color-base: #0b0c10;
-  --color-panel: #0f1117;
-  --color-panel-2: #151821;
-  --color-surface: #0e1015;
-  --color-line: #1f2230;
-  --color-line-2: #2b3042;
+  /* True-neutral obsidian surfaces (Linear / Vercel / Raycast discipline) */
+  --color-void: #09090b;
+  --color-base: #0c0c0f;
+  --color-panel: #111115;
+  --color-panel-2: #17171c;
+  --color-surface: #0e0e12;
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-line-2: rgba(255, 255, 255, 0.13);
 
-  /* Ink */
+  /* Crisp neutral ink */
   --color-ink: #f4f4f6;
-  --color-ink-2: #c9cdd9;
-  --color-mute: #8d93a5;
-  --color-faint: #666d80;
+  --color-ink-2: #d4d4d8;
+  --color-mute: #92929e;
+  --color-faint: #676773;
 
-  /* Accents — Iridescent Violet / Cyan */
+  /* Single restrained accent + semantic status */
   --color-ion: #a78bfa;
   --color-ion-2: #7c5cff;
-  --color-cyan: #00f0ff;
+  --color-cyan: #71717a;
   --color-ok: #22c55e;
   --color-warn: #eab308;
   --color-danger: #ef4444;
-  --color-gold: #cbd5e1;
+  --color-gold: #d4d4d8;
 
-  --radius-panel: 8px;
+  --radius-panel: 10px;
 }
 
 html,
@@ -55,55 +55,36 @@ body,
 
 body {
   @apply bg-void text-ink font-sans antialiased;
-  background-image:
-    radial-gradient(60% 45% at 18% 0%, rgba(124, 92, 255, 0.08), transparent 65%),
-    radial-gradient(50% 40% at 88% 12%, rgba(0, 240, 255, 0.05), transparent 70%);
-}
-
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  pointer-events: none;
-  opacity: 0.025;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 ::selection {
-  background: rgba(59, 130, 246, 0.3);
+  background: rgba(124, 92, 255, 0.28);
 }
 
 *::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
 }
 *::-webkit-scrollbar-thumb {
-  background: #232a38;
-  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
   border: 2px solid var(--color-void);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
 }
 *::-webkit-scrollbar-track {
   background: transparent;
 }
 
 @utility panel {
-  @apply rounded-panel border border-line bg-panel/80 backdrop-blur-md;
-}
-
-.mc-spatial-fallback {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(60% 50% at 50% 25%, rgba(124, 92, 255, 0.14), transparent 68%),
-    radial-gradient(45% 40% at 75% 70%, rgba(0, 240, 255, 0.08), transparent 72%),
-    var(--color-void);
+  @apply rounded-panel border border-line bg-panel;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
 }
 
 @utility micro-label {
-  @apply font-mono text-[10px] font-semibold tracking-[0.18em] uppercase text-faint;
+  @apply font-mono text-[10px] font-medium tracking-[0.14em] uppercase text-faint;
 }
 
 @keyframes mc-pulse {
@@ -112,80 +93,30 @@ body::after {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.4;
   }
-}
-
-@keyframes mc-spin {
-  to {
-    transform: translate(-50%, -50%) rotate(360deg);
-  }
-}
-
-@keyframes mc-shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
-  }
-}
-
-/* Motion Primitives border-trail: 1px conic sweep punched out of the fill. */
-.trail-ring {
-  padding: 1px;
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  overflow: hidden;
-}
-
-.shimmer-text {
-  background: linear-gradient(90deg, var(--color-faint) 0%, var(--color-ink) 50%, var(--color-faint) 100%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: mc-shimmer 2.4s linear infinite;
 }
 
 .scroll-fade-y {
   mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
 }
 
-/* Crosshair corner ticks — Watermelon UI's hairline/crosshair language. */
-.corner-tick {
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  border-color: var(--color-line-2);
-  opacity: 0.7;
-  pointer-events: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .shimmer-text {
-    animation: none;
-    color: var(--color-ink-2);
-    background: none;
-  }
   .scroll-fade-y {
     mask-image: none;
   }
 }
 
 .dot-live {
-  @apply inline-block size-[7px] rounded-full;
+  @apply inline-block size-[6px] rounded-full;
   animation: mc-pulse 2.4s ease-in-out infinite;
 }
 
 input:focus-visible,
 button:focus-visible,
-[role="button"]:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid rgba(59, 130, 246, 0.55);
-  outline-offset: 1px;
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid rgba(124, 92, 255, 0.55);
+  outline-offset: 2px;
 }
