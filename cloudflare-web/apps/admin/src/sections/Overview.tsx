@@ -371,6 +371,11 @@ export default function Overview({
                 value={`${data?.latencyMs ?? "—"} ms`}
                 sub="D1 aggregated query"
               />
+              <StatusRow
+                label="Telemetry Window"
+                value="2m / 5m live"
+                sub="Online mode only · Offline excluded"
+              />
             </div>
           </Panel>
 
