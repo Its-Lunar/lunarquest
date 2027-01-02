@@ -86,7 +86,7 @@ export default function Economy() {
                 <Tooltip
                   contentStyle={{ background: "#181c23", border: "1px solid #2d333f", borderRadius: 8, fontFamily: "JetBrains Mono", fontSize: 11 }}
                 />
-                <Bar dataKey="orbs" name="Orbs" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="orbs" name="Orbs" fill="#f5f5f5" radius={[2, 2, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

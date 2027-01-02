@@ -63,7 +63,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
                   }
                 }}
                 className={`rounded-lg border px-3.5 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-50 ${
-                  confirmSpec.danger ? "border-danger/40 bg-danger/15 text-danger hover:bg-danger/25" : "border-ion-2/40 bg-ion-2 text-white hover:bg-ion"
+                  confirmSpec.danger ? "border-danger/40 bg-danger/15 text-danger hover:bg-danger/25" : "border-transparent bg-ink text-void hover:bg-white"
                 }`}
               >
                 {busy ? "Working…" : confirmSpec.actionLabel}

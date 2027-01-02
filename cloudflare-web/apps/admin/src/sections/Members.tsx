@@ -239,7 +239,7 @@ export default function Members() {
           <thead>
             <tr className="border-b border-line font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
               <th className="w-10 px-4 py-2.5">
-                <input type="checkbox" checked={rows.length > 0 && selected.size === rows.length} onChange={toggleAll} aria-label="Select all members" className="accent-[#6e5bff]" />
+                <input type="checkbox" checked={rows.length > 0 && selected.size === rows.length} onChange={toggleAll} aria-label="Select all members" className="accent-[#f5f5f5]" />
               </th>
               <th className="px-3 py-2.5">Status</th>
               <th className="px-3 py-2.5">Runner</th>
@@ -368,7 +368,7 @@ function MemberRowEl({
   return (
     <tr className={`cursor-pointer transition-colors hover:bg-white/[0.025] ${selected ? "bg-ion-2/[0.06]" : ""}`} onClick={onOpen}>
       <td className="px-4 py-2.5" onClick={(event) => event.stopPropagation()}>
-        <input type="checkbox" checked={selected} onChange={onToggle} aria-label={`Select ${member.deviceLabel}`} className="accent-[#6e5bff]" />
+        <input type="checkbox" checked={selected} onChange={onToggle} aria-label={`Select ${member.deviceLabel}`} className="accent-[#f5f5f5]" />
       </td>
       <td className="px-3 py-2.5">
         <div className="flex flex-wrap items-center gap-1.5">

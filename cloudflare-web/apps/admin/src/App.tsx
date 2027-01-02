@@ -181,11 +181,11 @@ function RailNav({
           {active === entry.id && (
             <motion.span
               layoutId={`${idPrefix}-active`}
-              className="absolute inset-0 rounded-lg bg-ion-2/15 ring-1 ring-inset ring-ion-2/40"
-              transition={{ type: "spring", bounce: 0.2, duration: 0.45 }}
+              className="absolute inset-0 rounded-md bg-white/[0.07] ring-1 ring-inset ring-white/[0.12]"
+              transition={{ type: "spring", stiffness: 460, damping: 36 }}
             />
           )}
-          <span className={`relative z-10 ${active === entry.id ? "text-ion" : "text-faint group-hover:text-mute"}`}>{entry.icon}</span>
+          <span className={`relative z-10 ${active === entry.id ? "text-ink" : "text-faint group-hover:text-mute"}`}>{entry.icon}</span>
           <span className="relative z-10 flex-1 text-left">{entry.label}</span>
           <kbd className="relative z-10 font-mono text-[9.5px] text-faint">{entry.kbd}</kbd>
         </button>
@@ -308,7 +308,7 @@ function Dashboard({ onSessionLost }: { onSessionLost: (message: string) => void
       <div id="mc-shell" className="flex min-h-screen">
       <a
         href="#mission-main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:rounded-lg focus:bg-ion-2 focus:px-3 focus:py-1.5 focus:text-sm focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:rounded-md focus:bg-ink focus:px-3 focus:py-1.5 focus:text-sm focus:text-void"
       >
         Skip to content
       </a>
@@ -382,15 +382,25 @@ function Dashboard({ onSessionLost }: { onSessionLost: (message: string) => void
         </header>
 
         <main id="mission-main" className="flex-1 p-3 sm:p-6" tabIndex={-1}>
-          {section === "overview" && <OverviewSection onNavigate={setSection} />}
-          {section === "economy" && <EconomySection />}
-          {section === "diagnostics" && <DiagnosticsSection />}
-          {section === "members" && <MembersSection />}
-          {section === "catalog" && <CatalogSection />}
-          {section === "release" && <ReleaseSection />}
-          {section === "abuse" && <AbuseSection />}
-          {section === "support" && <SupportSection />}
-          {section === "audit" && <AuditSection />}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={section}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {section === "overview" && <OverviewSection onNavigate={setSection} />}
+              {section === "economy" && <EconomySection />}
+              {section === "diagnostics" && <DiagnosticsSection />}
+              {section === "members" && <MembersSection />}
+              {section === "catalog" && <CatalogSection />}
+              {section === "release" && <ReleaseSection />}
+              {section === "abuse" && <AbuseSection />}
+              {section === "support" && <SupportSection />}
+              {section === "audit" && <AuditSection />}
+            </motion.div>
+          </AnimatePresence>
         </main>
 
         <footer className="flex items-center gap-4 border-t border-line px-6 py-2.5 font-mono text-[10.5px] text-mute">

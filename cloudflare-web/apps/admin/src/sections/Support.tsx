@@ -198,7 +198,7 @@ export default function Support() {
           <thead>
             <tr className="border-b border-line font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
               <th className="w-10 px-4 py-2.5">
-                <input type="checkbox" checked={rows.length > 0 && selected.size === rows.length} onChange={toggleAll} aria-label="Select all requests" className="accent-[#6e5bff]" />
+                <input type="checkbox" checked={rows.length > 0 && selected.size === rows.length} onChange={toggleAll} aria-label="Select all requests" className="accent-[#f5f5f5]" />
               </th>
               <th className="px-3 py-2.5">Ticket ID</th>
               <th className="px-3 py-2.5">Type</th>
@@ -219,7 +219,7 @@ export default function Support() {
             {rows.map((request) => (
               <tr key={request.id} className="cursor-pointer transition-colors hover:bg-white/[0.025]" onClick={() => setOpenId(request.id)}>
                 <td className="px-4 py-2.5" onClick={(event) => event.stopPropagation()}>
-                  <input type="checkbox" checked={selected.has(request.id)} onChange={() => toggleRow(request.id)} aria-label={`Select ${request.ticket_id}`} className="accent-[#6e5bff]" />
+                  <input type="checkbox" checked={selected.has(request.id)} onChange={() => toggleRow(request.id)} aria-label={`Select ${request.ticket_id}`} className="accent-[#f5f5f5]" />
                 </td>
                 <td className="px-3 py-2.5"><span className="rounded-md border border-line-2 bg-panel-2/60 px-2 py-1 font-mono text-[10.5px] text-ink-2">{request.ticket_id}</span></td>
                 <td className="px-3 py-2.5">

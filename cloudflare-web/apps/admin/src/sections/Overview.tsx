@@ -4,6 +4,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { api, post } from "@/api/client";
 import { SectionHeader, SectionState } from "@/components/shell";
 import { Button, Empty, Panel, Pill, Segmented, Toggle } from "@/components/ui";
+import { AnimatedNumber } from "@/components/motion";
 import { useApp } from "@/hooks/useApp";
 import type { GitHubTelemetryResponse, OverviewResponse, SupportRow } from "@/api/types";
 
@@ -165,40 +166,40 @@ export default function Overview({
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.45fr_1fr]">
         <Panel label={`Trend (${days}d)`} title="Quests, Orbs & New Users">
           <div className="relative h-60 p-3 pr-5">
-            {(data?.trends ?? []).every((t) => t.quests === 0 && t.orbs === 0 && t.joined === 0) && (
+            {(data?.trends ?? []).every((t) => t.quests === 0 && t.orbs === 0) && (
               <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-                <span className="rounded-full border border-line-2 bg-base/90 px-3 py-1 font-mono text-[10.5px] text-mute backdrop-blur">
+                <span className="rounded-md border border-line-2 bg-base/95 px-3 py-1 font-mono text-[10.5px] text-mute">
                   No completions in last {days}d · {fmt(data?.counts.events ?? 0)} all-time event{(data?.counts.events ?? 0) === 1 ? "" : "s"}
                 </span>
               </div>
             )}
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data?.trends ?? []} margin={{ top: 8, right: 14, left: -10, bottom: 0 }}>
-                <CartesianGrid stroke="#22262f" vertical={false} />
+                <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
                 <XAxis
                   dataKey="day"
-                  tick={{ fill: "#676f80", fontSize: 10, fontFamily: "JetBrains Mono" }}
+                  tick={{ fill: "#6b6b6b", fontSize: 10, fontFamily: "JetBrains Mono" }}
                   tickFormatter={(value: string) => value.slice(5)}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fill: "#676f80", fontSize: 10, fontFamily: "JetBrains Mono" }}
+                  tick={{ fill: "#6b6b6b", fontSize: 10, fontFamily: "JetBrains Mono" }}
                   axisLine={false}
                   tickLine={false}
                   width={56}
                 />
                 <Tooltip content={<ChartTip />} />
-                {showQuests && <Line type="monotone" dataKey="quests" name="Quests" stroke="#7c5cff" strokeWidth={2} dot={false} />}
-                {showOrbs && <Line type="monotone" dataKey="orbs" name="Orbs" stroke="#00f0ff" strokeWidth={1.6} dot={false} />}
-                {showJoined && <Line type="monotone" dataKey="joined" name="New Users" stroke="#eab308" strokeWidth={1.5} dot={false} />}
+                {showQuests && <Line type="monotone" dataKey="quests" name="Quests" stroke="#f5f5f5" strokeWidth={1.8} dot={false} />}
+                {showOrbs && <Line type="monotone" dataKey="orbs" name="Orbs" stroke="#8a8a8a" strokeWidth={1.4} strokeDasharray="3 3" dot={false} />}
+                {showJoined && <Line type="monotone" dataKey="joined" name="New Users" stroke="#525252" strokeWidth={1.4} dot={false} />}
               </LineChart>
             </ResponsiveContainer>
           </div>
           <div className="flex flex-wrap gap-4 border-t border-line px-5 py-2.5 font-mono text-[11px] text-mute">
-            <button type="button" onClick={() => setShowQuests((p) => !p)} className={showQuests ? "text-ion" : "opacity-40"}>● Quests</button>
-            <button type="button" onClick={() => setShowOrbs((p) => !p)} className={showOrbs ? "text-ok" : "opacity-40"}>● Orbs</button>
-            <button type="button" onClick={() => setShowJoined((p) => !p)} className={showJoined ? "text-warn" : "opacity-40"}>● New Users</button>
+            <button type="button" onClick={() => setShowQuests((p) => !p)} className={showQuests ? "text-ink" : "opacity-35"}>— Quests</button>
+            <button type="button" onClick={() => setShowOrbs((p) => !p)} className={showOrbs ? "text-ink-2" : "opacity-35"}>┄ Orbs</button>
+            <button type="button" onClick={() => setShowJoined((p) => !p)} className={showJoined ? "text-mute" : "opacity-35"}>— New Users</button>
           </div>
         </Panel>
 
@@ -409,16 +410,20 @@ function MetricCell({
   tone?: "ok" | "warn" | "info";
   onClick?: () => void;
 }) {
-  const color = tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : tone === "info" ? "text-ion" : "text-ink";
+  const color = tone === "ok" ? "text-ink" : tone === "warn" ? "text-warn" : tone === "info" ? "text-ink" : "text-ink";
+  const numeric = Number(String(value).replace(/,/g, ""));
+  const canAnimate = Number.isFinite(numeric) && /^[0-9,]+$/.test(value);
   return (
     <button
       type="button"
       onClick={onClick}
-      className="bg-panel px-5 py-4 text-left transition-colors hover:bg-panel-2"
+      className="group bg-panel px-5 py-4 text-left transition-colors hover:bg-panel-2 active:bg-panel-2"
     >
-      <div className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-mute">{label}</div>
-      <div className={`mt-1.5 font-mono text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums ${color}`}>{value}</div>
-      <div className="mt-2 truncate font-mono text-[10.5px] text-faint">{sub}</div>
+      <div className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-faint transition-colors group-hover:text-mute">{label}</div>
+      <div className={`mt-1.5 font-mono text-[26px] font-semibold leading-none tracking-[-0.025em] tabular-nums ${color}`}>
+        {canAnimate ? <AnimatedNumber value={numeric} /> : value}
+      </div>
+      <div className="mt-2 truncate font-mono text-[10.5px] text-mute">{sub}</div>
     </button>
   );
 }

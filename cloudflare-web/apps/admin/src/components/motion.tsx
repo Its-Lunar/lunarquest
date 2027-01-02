@@ -168,7 +168,7 @@ export function TextShimmer({ children, className = "" }: { children: ReactNode;
 
 export function Sparkline({
   data,
-  color = "#8b7cff",
+  color = "#f5f5f5",
   height = 30,
   className = "",
 }: {
@@ -301,7 +301,7 @@ export function OrbitBoot({ size = 56 }: { size?: number }) {
         cy="28"
         r="25"
         fill="none"
-        stroke="#3b82f6"
+        stroke="#f5f5f5"
         strokeWidth="1.5"
         strokeLinecap="round"
         strokeDasharray="24 133"

@@ -2,25 +2,14 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
-import { AnimatedNumber, BorderTrail, Sparkline, SpotlightCard } from "@/components/motion";
+import { AnimatedNumber, Sparkline } from "@/components/motion";
 import { useFocusTrap } from "@/components/useFocusTrap";
 import { useOverlay } from "@/components/useOverlay";
 import { isTopOverlay } from "@/components/overlay";
 
 /* ---------------------------------------------------------------- */
-/* Panel                                                             */
+/* Panel (clean Swiss hairline — zero corner ticks, zero glow)       */
 /* ---------------------------------------------------------------- */
-
-function CornerTicks() {
-  return (
-    <>
-      <span className="corner-tick left-2 top-2 border-l border-t" />
-      <span className="corner-tick right-2 top-2 border-r border-t" />
-      <span className="corner-tick bottom-2 left-2 border-b border-l" />
-      <span className="corner-tick bottom-2 right-2 border-b border-r" />
-    </>
-  );
-}
 
 export function Panel({
   label,
@@ -29,8 +18,6 @@ export function Panel({
   children,
   className = "",
   tone,
-  trail = false,
-  marks = true,
 }: {
   label?: string;
   title?: ReactNode;
@@ -43,13 +30,11 @@ export function Panel({
 }) {
   return (
     <section className={`panel relative overflow-hidden ${className}`}>
-      {marks && <CornerTicks />}
-      {trail && <BorderTrail />}
       {(label || title || actions) && (
-        <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+        <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-3.5">
           <div>
-            {label && <div className="micro-label mb-1.5">{label}</div>}
-            {title && <h2 className="text-[17px] font-semibold tracking-tight">{title}</h2>}
+            {label && <div className="micro-label mb-1">{label}</div>}
+            {title && <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-ink">{title}</h2>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>
@@ -68,12 +53,12 @@ export function Panel({
 export type Tone = "ok" | "warn" | "danger" | "muted" | "info" | "live";
 
 const TONE_CLASS: Record<Tone, string> = {
-  ok: "text-ok border-ok/30 bg-ok/10",
-  warn: "text-warn border-warn/30 bg-warn/10",
-  danger: "text-danger border-danger/30 bg-danger/10",
-  muted: "text-mute border-line-2 bg-white/[0.03]",
-  info: "text-ion border-ion/30 bg-ion/10",
-  live: "text-cyan border-cyan/30 bg-cyan/10",
+  ok: "text-ink border-line-2 bg-white/[0.04]",
+  warn: "text-warn border-warn/35 bg-warn/[0.08]",
+  danger: "text-danger border-danger/35 bg-danger/[0.08]",
+  muted: "text-mute border-line bg-white/[0.02]",
+  info: "text-ink-2 border-line-2 bg-white/[0.04]",
+  live: "text-ink border-line-2 bg-white/[0.04]",
 };
 
 const TONE_DOT: Record<Tone, string> = {
@@ -81,31 +66,31 @@ const TONE_DOT: Record<Tone, string> = {
   warn: "bg-warn",
   danger: "bg-danger",
   muted: "bg-faint",
-  info: "bg-ion",
-  live: "bg-cyan",
+  info: "bg-ink-2",
+  live: "bg-ok",
 };
 
 export function Pill({ tone = "muted", children, live = false }: { tone?: Tone; children: ReactNode; live?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-[3px] font-mono text-[10px] font-semibold uppercase tracking-[0.14em] ${TONE_CLASS[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-[3px] font-mono text-[10px] font-medium uppercase tracking-[0.1em] ${TONE_CLASS[tone]}`}
     >
-      {live ? <i className={`dot-live size-[7px] rounded-full ${TONE_DOT[tone]}`} /> : <i className={`size-[6px] rounded-full ${TONE_DOT[tone]}`} />}
+      {live && <i className={`size-[5px] rounded-full ${TONE_DOT[tone]}`} />}
       {children}
     </span>
   );
 }
 
 /* ---------------------------------------------------------------- */
-/* Buttons                                                           */
+/* Buttons (tactile Swiss monochrome — zero glow, zero shimmer)      */
 /* ---------------------------------------------------------------- */
 
 const BTN_VARIANTS = {
-  primary: "bg-ion-2 text-white hover:bg-ion border-transparent shadow-[0_1px_10px_rgba(110,91,255,0.35)]",
-  ghost: "bg-white/[0.04] text-ink-2 hover:text-ink hover:bg-white/[0.08] border-line-2",
-  danger: "bg-danger/15 text-danger hover:bg-danger/25 border-danger/40",
-  "danger-ghost": "bg-transparent text-danger/80 hover:text-danger hover:bg-danger/10 border-danger/25",
-  subtle: "bg-transparent text-mute hover:text-ink-2 border-transparent hover:bg-white/[0.04]",
+  primary: "bg-ink text-void hover:bg-white border-transparent",
+  ghost: "bg-transparent text-ink-2 hover:text-ink hover:bg-white/[0.06] border-line-2",
+  danger: "bg-danger/15 text-danger hover:bg-danger/25 border-danger/35",
+  "danger-ghost": "bg-transparent text-danger/85 hover:text-danger hover:bg-danger/10 border-danger/25",
+  subtle: "bg-transparent text-mute hover:text-ink border-transparent hover:bg-white/[0.04]",
 };
 
 export function Button({
@@ -133,17 +118,11 @@ export function Button({
       title={title}
       onClick={onClick}
       disabled={disabled}
-      className={`group relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-lg border font-medium transition-all duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 ${
-        small ? "px-2.5 py-1 text-[11.5px]" : "px-3.5 py-1.5 text-[13px]"
+      className={`inline-flex items-center justify-center gap-1.5 rounded-md border font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 ${
+        small ? "px-2.5 py-1 text-[11.5px]" : "px-3.5 py-1.5 text-[12.5px]"
       } ${BTN_VARIANTS[variant]} ${className}`}
     >
-      {variant === "primary" && (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full"
-        />
-      )}
-      <span className="relative z-10 inline-flex items-center justify-center gap-2">{children}</span>
+      {children}
     </button>
   );
 }
@@ -157,10 +136,9 @@ export function Stat({
   value,
   sub,
   icon,
-  accent = "text-ion",
   format,
   spark,
-  sparkColor = "#8b7cff",
+  sparkColor = "#f5f5f5",
 }: {
   label: string;
   value: string | number;
@@ -172,25 +150,21 @@ export function Stat({
   sparkColor?: string;
 }) {
   return (
-    <SpotlightCard className="panel h-full overflow-hidden">
-      <div className={`pointer-events-none absolute -right-8 -top-8 size-28 rounded-full bg-current opacity-[0.05] blur-2xl ${accent}`} />
-      <CornerTicks />
-      <div className="relative p-5">
-        <div className="flex items-start justify-between">
-          <span className="micro-label">{label}</span>
-          {icon && <span className={`opacity-70 ${accent}`}>{icon}</span>}
-        </div>
-        <div className="mt-3 flex items-end justify-between gap-3">
-          <div className="font-mono text-[30px] leading-none font-semibold tracking-tight tabular-nums">
-            {typeof value === "number" ? <AnimatedNumber value={value} format={format} /> : value}
-          </div>
-          {spark && spark.length > 1 && (
-            <Sparkline data={spark} color={sparkColor} height={28} className="w-[104px] shrink-0 opacity-80" />
-          )}
-        </div>
-        {sub && <div className="mt-2 text-xs text-mute">{sub}</div>}
+    <div className="panel h-full p-5 transition-colors hover:bg-panel-2">
+      <div className="flex items-start justify-between">
+        <span className="micro-label">{label}</span>
+        {icon && <span className="text-faint">{icon}</span>}
       </div>
-    </SpotlightCard>
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <div className="font-mono text-[28px] leading-none font-semibold tracking-[-0.025em] text-ink tabular-nums">
+          {typeof value === "number" ? <AnimatedNumber value={value} format={format} /> : value}
+        </div>
+        {spark && spark.length > 1 && (
+          <Sparkline data={spark} color={sparkColor} height={28} className="w-[104px] shrink-0 opacity-85" />
+        )}
+      </div>
+      {sub && <div className="mt-2 text-xs text-mute">{sub}</div>}
+    </div>
   );
 }
 
@@ -218,15 +192,15 @@ export function Segmented<T extends string>({
           key={option.value}
           type="button"
           onClick={() => onChange(option.value)}
-          className={`relative rounded-md font-medium transition-colors ${size === "sm" ? "px-2.5 py-1 text-[11px]" : "px-3 py-1.5 text-xs"} ${
-            value === option.value ? "text-white" : "text-mute hover:text-ink-2"
+          className={`relative rounded-[5px] font-medium transition-colors ${size === "sm" ? "px-2.5 py-1 text-[11px]" : "px-3 py-1.5 text-xs"} ${
+            value === option.value ? "text-void" : "text-mute hover:text-ink"
           }`}
         >
           {value === option.value && (
             <motion.span
               layoutId={`seg-${segId}`}
-              className="absolute inset-0 rounded-md bg-ion-2/90"
-              transition={{ type: "spring", bounce: 0.25, duration: 0.4 }}
+              className="absolute inset-0 rounded-[5px] bg-ink"
+              transition={{ type: "spring", stiffness: 460, damping: 36 }}
             />
           )}
           <span className="relative z-10">{option.label}</span>
@@ -248,14 +222,14 @@ export function Toggle({ checked, onChange, disabled }: { checked: boolean; onCh
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-40 ${
-        checked ? "border-ion-2/60 bg-ion-2/80" : "border-line-2 bg-white/[0.05]"
+      className={`relative h-[22px] w-10 shrink-0 rounded-full border transition-colors disabled:opacity-40 ${
+        checked ? "border-ink bg-ink" : "border-line-2 bg-white/[0.06]"
       }`}
     >
       <motion.span
         layout
-        transition={{ type: "spring", bounce: 0.3, duration: 0.3 }}
-        className={`absolute top-1/2 size-[18px] -translate-y-1/2 rounded-full ${checked ? "right-1 bg-white" : "left-1 bg-mute"}`}
+        transition={{ type: "spring", stiffness: 520, damping: 36 }}
+        className={`absolute top-1/2 size-[16px] -translate-y-1/2 rounded-full ${checked ? "right-[2px] bg-void" : "left-[2px] bg-mute"}`}
       />
     </button>
   );

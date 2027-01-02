@@ -201,7 +201,7 @@ export function CommandPalette({
                   onMouseEnter={() => setIndex(position)}
                   onClick={() => commit(action)}
                   className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] transition-colors ${
-                    position === index ? "bg-ion-2/20 text-ink" : "text-ink-2"
+                    position === index ? "bg-white/[0.08] text-ink" : "text-ink-2"
                   }`}
                 >
                   <span className={position === index ? "text-ion" : "text-faint"}>{action.icon}</span>
