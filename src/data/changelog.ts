@@ -18,11 +18,36 @@ export { CURRENT_VERSION } from "./version";
 
 export const CHANGELOG_HISTORY: ReleaseEntry[] = [
   {
+    version: "4.1.5",
+    title: "Principal Security Audit Hardening (Edge & Rust Core)",
+    date: "January 2, 2027",
+    releaseType: "patch",
+    isLatest: true,
+    summary:
+      "Ships the complete follow-up security hardening pass across Cloudflare Edge and Tauri Rust core: single-use Ed25519 nonce replay protection, lq2 method/path verification, user/delete signature enforcement, offline startup hydration gating, DNS-rebinding pinning, FD-based fchmod, and loopback bridge hardening.",
+    highlights: [
+      {
+        type: "security",
+        description:
+          "Edge replay & access control: enforced single-use nonces in D1 request_nonces, added lq2 method/path signature verification, added rate limits on v2/erase and v2/session/abandon, required Ed25519 signatures on legacy user/delete, preserved active/banned/labeled accounts during cleanupStaleRows, and bounded JSON traversal to 10,000 nodes.",
+      },
+      {
+        type: "security",
+        description:
+          "Desktop & Offline privacy: added settingsHydrated gate on mount so cleared WebView storage cannot leak startup requests in Offline mode, gated remaining Rust fetch commands, added SETTINGS_LOCK mutex and non-destructive URL repair in local_store.rs, and enabled read-after-write keyring verification in device_identity.rs.",
+      },
+      {
+        type: "security",
+        description:
+          "Rust core hardening: bounded video_bridge concurrency (max 8), added strict loopback Host and Origin checks plus exact /version matching, switched secure_fs::write_private to FD-based fchmod with O_NONBLOCK and is_file checks, and pinned DNS in runner_art.rs via net_guard::resolve_https_url.",
+      },
+    ],
+  },
+  {
     version: "4.1.4",
     title: "Ban Enforcement Fix, Realistic LARP Presets, Device Labels & Security Hardening",
     date: "January 2, 2027",
     releaseType: "patch",
-    isLatest: true,
     summary:
       "Fixes end-to-end ban enforcement in heartbeats and Admin Console, adds private device nicknames & notes, makes LARP Studio Valorant presets realistic and easier to understand, enforces Offline mode inside Rust commands, and lands high-severity security audit fixes.",
     highlights: [

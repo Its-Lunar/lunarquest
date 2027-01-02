@@ -107,21 +107,40 @@ fn candidate_ports(app: &AppHandle) -> Vec<u16> {
 
 fn persist_port(app: &AppHandle, port: u16) {
     if let Some(dir) = bridge_dir(app) {
-        let _ = std::fs::write(dir.join("video_bridge_port"), port.to_string());
+        let _ = crate::secure_fs::write_private(&dir.join("video_bridge_port"), port.to_string().as_bytes());
+    }
+}
+
+const MAX_CONCURRENT_CONNECTIONS: usize = 8;
+static ACTIVE_CONNECTIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct ConnectionSlot;
+impl Drop for ConnectionSlot {
+    fn drop(&mut self) {
+        ACTIVE_CONNECTIONS.fetch_sub(1, std::sync::atomic::Ordering::Release);
     }
 }
 
 fn accept_loop(listener: TcpListener, app: AppHandle, bridge: VideoBridge) {
+    let bound_port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
+        let prev = ACTIVE_CONNECTIONS.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        if prev >= MAX_CONCURRENT_CONNECTIONS {
+            ACTIVE_CONNECTIONS.fetch_sub(1, std::sync::atomic::Ordering::Release);
+            drop(stream);
+            continue;
+        }
         let app = app.clone();
         let bridge = bridge.clone();
-        // One short-lived thread per request keeps a slow client from stalling the accept loop.
-        std::thread::spawn(move || handle_connection(stream, &app, &bridge));
+        std::thread::spawn(move || {
+            let _slot = ConnectionSlot;
+            handle_connection(stream, &app, &bridge, bound_port);
+        });
     }
 }
 
-fn handle_connection(mut stream: TcpStream, app: &AppHandle, bridge: &VideoBridge) {
+fn handle_connection(mut stream: TcpStream, app: &AppHandle, bridge: &VideoBridge, bound_port: u16) {
     let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
     let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
 
@@ -137,6 +156,39 @@ fn handle_connection(mut stream: TcpStream, app: &AppHandle, bridge: &VideoBridg
     let method = parts.next().unwrap_or("");
     let path = parts.next().unwrap_or("");
 
+    // Block DNS rebinding: require Host to strictly match loopback and bound port.
+    let expected_host = format!("127.0.0.1:{}", bound_port);
+    let host_header = head
+        .split("\r\n")
+        .skip(1)
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("host").then(|| value.trim())
+        })
+        .unwrap_or("");
+    if bound_port != 0 && host_header != expected_host && host_header != "127.0.0.1" {
+        let _ = respond(&mut stream, 403, "Forbidden", "{\"ok\":false}");
+        return;
+    }
+
+    // Reject foreign browser origins outright (loopback IPC is not a cross-origin web API).
+    if let Some(origin_header) = head
+        .split("\r\n")
+        .skip(1)
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("origin").then(|| value.trim())
+        })
+    {
+        if !origin_header.is_empty()
+            && !origin_header.starts_with("chrome-extension://")
+            && !origin_header.starts_with("moz-extension://")
+        {
+            let _ = respond(&mut stream, 403, "Forbidden", "{\"ok\":false}");
+            return;
+        }
+    }
+
     // CORS preflight — no wildcard CORS is issued. The bridge is a local IPC endpoint, not a
     // browser API; a browser preflight from an arbitrary origin must not succeed.
     if method.eq_ignore_ascii_case("OPTIONS") {
@@ -144,12 +196,14 @@ fn handle_connection(mut stream: TcpStream, app: &AppHandle, bridge: &VideoBridg
         return;
     }
 
-    // Tokenless discovery is intentionally not offered. Any browser extension origin could
-    // otherwise harvest the per-install secret; a local token from the app-data file is required.
-    // Accept the token from the query string (`?t=…`) or an `X-LQ-Token` header.
-    let query_token = path
-        .split_once("t=")
-        .map(|(_, tail)| tail.split('&').next().unwrap_or(""))
+    // Split path and query cleanly so parameter keys are matched strictly (not substrings).
+    let (route_path, query_string) = path.split_once('?').unwrap_or((path, ""));
+    let query_token = query_string
+        .split('&')
+        .find_map(|pair| {
+            let (k, v) = pair.split_once('=')?;
+            (k == "t").then_some(v)
+        })
         .unwrap_or("");
     let header_token = head
         .split("\r\n")
@@ -159,17 +213,15 @@ fn handle_connection(mut stream: TcpStream, app: &AppHandle, bridge: &VideoBridg
             name.eq_ignore_ascii_case("x-lq-token").then(|| value.trim())
         })
         .unwrap_or("");
-    let token = if !query_token.is_empty() { query_token } else { header_token };
+    let token = if !header_token.is_empty() { header_token } else { query_token };
 
     if !constant_time_eq(token, &bridge.secret) {
         let _ = respond(&mut stream, 401, "Unauthorized", "{\"ok\":false}");
         return;
     }
 
-    // Version probe used by the extension's updater. Also refreshes the exported extension folder
-    // when its on-disk version is stale, so a following `chrome.runtime.reload()` picks up the
-    // current build (unpacked extensions cannot update themselves silently).
-    if method.eq_ignore_ascii_case("GET") && path.starts_with("/version") {
+    // Version probe used by the extension's updater. Exact route match only.
+    if method.eq_ignore_ascii_case("GET") && route_path == "/version" {
         refresh_exported_extension(app);
         let payload = format!("{{\"version\":\"{}\"}}", env!("CARGO_PKG_VERSION"));
         let _ = respond(&mut stream, 200, "OK", &payload);

@@ -7,19 +7,30 @@
 use std::io::Write;
 use std::path::Path;
 
-/// Write `bytes` to `path`, refusing to follow a symlink and setting private permissions.
+/// Write `bytes` to `path`, refusing symlinks/FIFOs and enforcing `0600` via fd-based `fchmod`.
 pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW).mode(0o600);
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).mode(0o600);
     }
     let mut file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Refusing to write to a non-regular file.",
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    file.set_len(0)?;
     file.write_all(bytes)?;
     file.sync_all()?;
-    set_private_permissions(path);
     Ok(())
 }
 

@@ -8,6 +8,7 @@ Milestones: `1.0.x` process emulation and IPC foundation · `1.1.x` 25,000+ game
 
 Every release, newest first:
 
+* `4.1.5` (Principal Security Audit Hardening — Edge & Rust Core)
 * `4.1.4` (Ban Enforcement Fix, Realistic LARP Presets, Device Labels & Security Hardening)
 * `4.1.3` (Online vs. Offline Mode, Live Presence Accuracy & Legal Updates)
 * `4.1.2` (LARP Studio Rebuild & Live Presence Sync)
@@ -102,7 +103,15 @@ Every release, newest first:
 
 ---
 
-## [4.1.4] - 2027-01-02 (Current Release)
+## [4.1.5] - 2027-01-02 (Current Release)
+
+Complete security-audit hardening pass across Cloudflare Edge and Tauri Rust core.
+
+* **security:** Single-use Ed25519 nonce replay protection (`request_nonces`), `lq2` method/path verification, rate limits on `v2/erase` and `v2/session/abandon`, Ed25519 enforcement on legacy `user/delete`, active/banned/labeled account retention in `cleanupStaleRows`, and 10,000-node cap on JSON graph traversal.
+* **security:** `settingsHydrated` startup gate preventing cold-start Offline mode leaks, Rust-side offline gating on remaining fetch commands, `SETTINGS_LOCK` mutex & non-destructive URL repair in `local_store.rs`, read-after-write keyring verification in `device_identity.rs`, and fail-closed ban check in `start_ipc_fallback`.
+* **security:** Bounded `video_bridge` concurrency (max 8) with loopback `Host`/`Origin` checks and exact `/version` matching, FD-based `fchmod` + `O_NONBLOCK` + `is_file()` in `secure_fs::write_private`, and DNS-pinning via `net_guard::resolve_https_url` in `runner_art.rs`.
+
+## [4.1.4] - 2027-01-02
 
 End-to-end ban enforcement fix, private admin device nicknames, realistic LARP Studio Valorant presets, Rust-side Offline mode gating, and high-severity security audit fixes.
 

@@ -92,31 +92,39 @@ pub fn validate_https_url_syntax(raw: &str) -> Result<reqwest::Url, String> {
     Ok(url)
 }
 
-/// Full validation: syntax, host policy, and DNS resolution. Any resolved private/loopback
-/// address rejects the URL. A public URL that later changes DNS can still rebind between this
-/// check and the request; the clients also disable redirects and cap the response size.
-pub async fn validate_https_url(raw: &str) -> Result<reqwest::Url, String> {
+/// Full validation returning the validated URL, normalized host, and resolved socket addresses
+/// so callers can pin DNS directly with `reqwest::Client::builder().resolve_to_addrs(...)`
+/// and eliminate DNS-rebinding TOCTOU windows.
+pub async fn resolve_https_url(raw: &str) -> Result<(reqwest::Url, String, Vec<std::net::SocketAddr>), String> {
     let url = validate_https_url_syntax(raw)?;
     let host = url
         .host_str()
         .ok_or_else(|| "URL has no host.".to_string())?
         .trim_start_matches('[')
         .trim_end_matches(']')
+        .trim_end_matches('.')
         .to_string();
     let port = url.port_or_known_default().unwrap_or(443);
-    let mut resolved = 0usize;
+    let mut resolved = Vec::new();
     let addresses = tokio::net::lookup_host((host.as_str(), port))
         .await
         .map_err(|error| format!("Could not resolve {}: {}", host, error))?;
     for address in addresses {
-        resolved += 1;
         if blocked_ip(address.ip()) {
             return Err("Refusing a host that resolves to a private or loopback address.".to_string());
         }
+        resolved.push(address);
     }
-    if resolved == 0 {
+    if resolved.is_empty() {
         return Err("Host did not resolve to an address.".to_string());
     }
+    Ok((url, host, resolved))
+}
+
+/// Full validation: syntax, host policy, and DNS resolution. Any resolved private/loopback
+/// address rejects the URL.
+pub async fn validate_https_url(raw: &str) -> Result<reqwest::Url, String> {
+    let (url, _, _) = resolve_https_url(raw).await?;
     Ok(url)
 }
 

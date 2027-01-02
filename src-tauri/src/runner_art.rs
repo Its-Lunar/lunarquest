@@ -19,19 +19,20 @@ pub async fn prepare(app_folder: &Path, art_url: Option<&str>) -> Option<PathBuf
     if url.is_empty() || url.len() > MAX_URL_LENGTH {
         return None;
     }
-    crate::net_guard::validate_https_url(url).await.ok()?;
+    let (validated_url, host, addrs) = crate::net_guard::resolve_https_url(url).await.ok()?;
 
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .https_only(true)
+        .resolve_to_addrs(&host, &addrs)
         .timeout(Duration::from_secs(7))
         .build()
         .ok()?;
-    let mut response = client.get(url).send().await.ok()?;
+    let mut response = client.get(validated_url).send().await.ok()?;
     if !response.status().is_success() {
         return None;
     }
-    if response.content_length().unwrap_or(0) as usize > MAX_ART_BYTES {
+    if response.content_length().unwrap_or(0) > MAX_ART_BYTES as u64 {
         return None;
     }
 

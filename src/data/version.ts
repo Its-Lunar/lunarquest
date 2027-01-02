@@ -3,4 +3,4 @@
  * Kept separate from `changelog.ts` so the 125 KB release history is not
  * pulled into the landing bundle just to read a version string.
  */
-export const CURRENT_VERSION = "4.1.4";
+export const CURRENT_VERSION = "4.1.5";
