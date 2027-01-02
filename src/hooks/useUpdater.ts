@@ -14,6 +14,7 @@ import { check as tauriCheck, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { isTauriRuntime } from "../platform/detect";
 import { CURRENT_VERSION } from "../data/changelog";
+import { isOfflineMode, useConnectionMode } from "../lib/connectionMode";
 
 // Types
 
@@ -202,6 +203,14 @@ export function useUpdater(options: UseUpdaterOptions = {}): UseUpdaterReturn {
 
   // checkForUpdates
   const checkForUpdates = useCallback(async (): Promise<void> => {
+    if (isOfflineMode()) {
+      setState({
+        phase: "error",
+        message: "Updates are unavailable in Offline mode. Switch to Online mode in Settings to check for releases.",
+        retryable: false,
+      });
+      return;
+    }
     if (!isPackaged()) {
       setState({ phase: "checking" });
       await new Promise((r) => setTimeout(r, 600));
@@ -416,9 +425,11 @@ export function useUpdater(options: UseUpdaterOptions = {}): UseUpdaterReturn {
     setState({ phase: "idle" });
   }, [channel]);
 
-  // Startup auto-check (5s delay) + periodic 4-hour check
+  const connectionMode = useConnectionMode();
+
+  // Startup auto-check (5s delay) + periodic 4-hour check (Online mode only)
   useEffect(() => {
-    if (!isPackaged()) return;
+    if (!isPackaged() || connectionMode === "offline") return;
 
     const startupTimer = setTimeout(() => {
       void checkForUpdates();
@@ -432,7 +443,7 @@ export function useUpdater(options: UseUpdaterOptions = {}): UseUpdaterReturn {
       clearTimeout(startupTimer);
       clearInterval(intervalTimer);
     };
-  }, [checkForUpdates]);
+  }, [checkForUpdates, connectionMode]);
 
   return {
     state,

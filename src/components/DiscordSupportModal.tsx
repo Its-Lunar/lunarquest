@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toErrorMessage } from "../lib/errors";
+import { setConnectionMode, useConnectionMode } from "../lib/connectionMode";
 import {
   MAX_SCREENSHOTS,
   MAX_SCREENSHOT_BYTES,
@@ -117,6 +118,7 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
   initialType = "game_request",
   diagnostics,
 }) => {
+  const connectionMode = useConnectionMode();
   const [reportType, setReportType] = useState<"game_request" | "bug_report" | "appeal">(initialType);
   const [modalMode, setModalMode] = useState<"submit" | "track">("submit");
 
@@ -435,7 +437,35 @@ export const DiscordSupportModal: React.FC<DiscordSupportModalProps> = ({
         )
       }
     >
-      {modalMode === "track" ? (
+      {connectionMode === "offline" ? (
+        <div className="space-y-4 py-4 text-center">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-sunken)]">
+            <CloudOff className="h-5 w-5 text-[var(--text-secondary)]" />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
+              Support Desk is unavailable in Offline mode
+            </h3>
+            <p className="mx-auto max-w-sm text-[10.5px] leading-relaxed text-[var(--text-secondary)]">
+              Submitting reports and tracking tickets require an active edge connection. Switch to Online
+              mode to reach the Support Desk, or add games and export diagnostics locally.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <Button
+              variant="primary"
+              onClick={() => setConnectionMode("online", true)}
+            >
+              Switch to Online mode
+            </Button>
+            {onAddCustomGame && (
+              <Button variant="ghost" onClick={onAddCustomGame}>
+                Add local game
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : modalMode === "track" ? (
         <div className="space-y-4 py-1">
           <SegmentedControl
             ariaLabel="Support mode"

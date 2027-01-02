@@ -26,7 +26,18 @@ import { AppShell } from "./components/shell/AppShell";
 import { RuntimeNotice } from "./components/RuntimeNotice";
 import type { SettingsSection } from "./components/shell/SettingsDialog";
 import { ToastViewport, useToasts } from "./components/ui/Toast";
-import { getApprovedUser, resolveCanonicalDeviceId, sendTelemetryHeartbeat, subscribeApprovedUser } from "./lib/telemetry";
+import {
+  getApprovedUser,
+  resolveCanonicalDeviceId,
+  sendPresenceHeartbeatIfDue,
+  sendTelemetryHeartbeat,
+  subscribeApprovedUser,
+} from "./lib/telemetry";
+import {
+  hydrateConnectionModeFromSettings,
+  isOfflineMode,
+  useConnectionMode,
+} from "./lib/connectionMode";
 import {
   applyRuntimeOverrides,
   startRuntimeConfigSync,
@@ -131,6 +142,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   safePace: true,
   releaseChannel: "stable",
   runnerOverlay: "auto",
+  connectionMode: "online",
 };
 
 const EMPTY_USER_STATE: UserState = {
@@ -258,8 +270,12 @@ export const App: React.FC = () => {
   const [activeGames, setActiveGames] = useState<ActiveGameRecord[]>([]);
   const compliance = useCompliance();
   const runtimeConfig = useRuntimeConfig();
+  const connectionMode = useConnectionMode();
 
-  useEffect(() => startRuntimeConfigSync(), []);
+  useEffect(() => {
+    if (connectionMode === "offline") return undefined;
+    return startRuntimeConfigSync();
+  }, [connectionMode]);
 
   const [ipcStatus, setIpcStatus] = useState<DiscordIpcStatus | null>(null);
   const [systemInfo, setSystemInfo] = useState<SystemDiagnosticInfo | null>(null);
@@ -775,6 +791,9 @@ export const App: React.FC = () => {
   }, [loadFullCatalog, refreshCatalogTotal]);
 
   const fetchActiveQuests = useCallback(async (forceRefresh = false) => {
+    if (isOfflineMode()) {
+      return;
+    }
     try {
       const liveQuests = await invoke<GameEntry[]>("fetch_active_quests", { forceRefresh });
       if (!Array.isArray(liveQuests)) return;
@@ -841,6 +860,7 @@ export const App: React.FC = () => {
       .then((loaded) => {
         if (cancelled) return;
         setSettings(loaded);
+        hydrateConnectionModeFromSettings(loaded.connectionMode);
         // Dual-synchronize identity and settings
         const localDevice = localStorage.getItem("lunarquest_device_id") || localStorage.getItem("lunarquest_client_device_id");
         const activeDevice = loaded.deviceId || localDevice;
@@ -901,22 +921,42 @@ export const App: React.FC = () => {
       })
       .catch(() => undefined);
 
-    // Anonymous device telemetry. Resolve the deterministic hardware-backed device ID first
-    // so one physical machine always maps to one account even across reinstalls/multiple copies.
-    void resolveCanonicalDeviceId()
-      .then(() => sendTelemetryHeartbeat())
-      .then(() => {
-        void invoke<boolean>("check_hardware_ban")
-          .then((banned) => {
-            if (banned) setIsBanned(true);
-          })
-          .catch(() => undefined);
-      });
+    // Anonymous device telemetry (Online mode only). Resolve the deterministic hardware-backed
+    // device ID first so one physical machine always maps to one account even across reinstalls.
+    if (!isOfflineMode()) {
+      void resolveCanonicalDeviceId()
+        .then(() => sendTelemetryHeartbeat())
+        .then(() => {
+          void invoke<boolean>("check_hardware_ban")
+            .then((banned) => {
+              if (banned) setIsBanned(true);
+            })
+            .catch(() => undefined);
+        });
+    }
 
-    // Keep live "Active now" presence fresh in Mission Control while the app remains open.
+    // Keep live "Active now" presence accurate in Mission Control while the app is open
+    // (2-minute interval + throttled focus / visibility / network reconnect pulses).
     const heartbeatTimer = window.setInterval(() => {
-      void sendTelemetryHeartbeat();
-    }, 5 * 60_000);
+      if (!isOfflineMode()) {
+        void sendTelemetryHeartbeat();
+      }
+    }, 2 * 60_000);
+
+    const onPresenceEvent = () => {
+      if (isOfflineMode()) return;
+      if (document.visibilityState === "visible") {
+        void sendPresenceHeartbeatIfDue();
+      }
+    };
+    const onOnline = () => {
+      if (!isOfflineMode()) {
+        void sendPresenceHeartbeatIfDue(true);
+      }
+    };
+    window.addEventListener("focus", onPresenceEvent);
+    document.addEventListener("visibilitychange", onPresenceEvent);
+    window.addEventListener("online", onOnline);
 
     invoke<boolean>("check_onboarding_accepted")
       .then((accepted) => {
@@ -940,17 +980,25 @@ export const App: React.FC = () => {
 
     // Defer process-table scans and remote feeds until the window has painted.
     runAfterFirstPaint(() => {
-      void fetchActiveQuests(false);
+      if (!isOfflineMode()) {
+        void fetchActiveQuests(false);
+      }
       void refreshSystemInfo();
       void refreshConflicts();
       void getAppVersion()
         .then((version) => {
-          showToast(`LunarQuest v${version} ready · Connected to edge ledger · Zero-token emulation`, "info");
+          const modeLabel = isOfflineMode()
+            ? "Offline mode · Local emulation only"
+            : "Online mode · Connected to edge telemetry";
+          showToast(`LunarQuest v${version} ready · ${modeLabel}`, "info");
         })
         .catch(() => undefined);
     });
     return () => {
       window.clearInterval(heartbeatTimer);
+      window.removeEventListener("focus", onPresenceEvent);
+      document.removeEventListener("visibilitychange", onPresenceEvent);
+      window.removeEventListener("online", onOnline);
     };
   }, [
     fetchActiveQuests,

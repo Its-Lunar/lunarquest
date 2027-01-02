@@ -4,21 +4,21 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  Download,
   Heart,
   Info,
-  Play,
-  Puzzle,
   Scale,
-  ShieldCheck,
-  User,
-  Video,
-  Volume2,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
-import { questAudio } from "../utils/audioChime";
 import { ONBOARDING_POLICY_VERSION } from "../data/policy";
+import {
+  getConnectionMode,
+  setConnectionMode,
+  type ConnectionMode,
+} from "../lib/connectionMode";
+import { sendTelemetryHeartbeat } from "../lib/telemetry";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 
@@ -43,10 +43,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [agreePrivacy, setAgreePrivacy] = useState(false);
   const [agreeAge, setAgreeAge] = useState(false);
   const [agreeDisclaimer, setAgreeDisclaimer] = useState(false);
+  const [selectedMode, setSelectedMode] = useState<ConnectionMode>(() => getConnectionMode());
 
   useEffect(() => {
     if (!isOpen) return;
     setCurrentStep(0);
+    setSelectedMode(getConnectionMode());
     invoke<boolean>("check_onboarding_accepted")
       .then((accepted) => {
         // Backend acceptance is keyed to the static policy version and is authoritative. Local
@@ -211,6 +213,81 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         </div>
       ),
     },
+    {
+      title: "Choose Operating Mode",
+      subtitle: "Online is default and recommended — switch anytime in Settings",
+      icon: selectedMode === "online" ? Wifi : WifiOff,
+      content: (
+        <div className="space-y-3">
+          <p className="text-[10px] leading-relaxed text-[var(--text-secondary)]">
+            Pick how LunarQuest runs on this device. You can change this later under{" "}
+            <strong className="text-[var(--text-primary)]">Settings → General → Connection Mode</strong>.
+          </p>
+
+          <div className="grid gap-2.5">
+            <button
+              type="button"
+              onClick={() => setSelectedMode("online")}
+              className={`w-full rounded-[var(--control-radius)] border p-3 text-left transition-colors ${
+                selectedMode === "online"
+                  ? "border-[var(--text-primary)] bg-[var(--surface-raised)]"
+                  : "border-[var(--border-subtle)] bg-[var(--surface-sunken)] hover:border-[var(--border-strong)]"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--text-primary)]">
+                  <Wifi className="h-3.5 w-3.5" />
+                  <span>Online Mode</span>
+                </div>
+                <span className="rounded border border-[var(--border-strong)] px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-wider text-[var(--text-primary)]">
+                  Default · Recommended
+                </span>
+              </div>
+              <p className="mt-1.5 text-[9.5px] leading-relaxed text-[var(--text-secondary)]">
+                Connects to LunarQuest&apos;s Cloudflare edge while open to send anonymous security &amp;
+                operational telemetry (salted device hash, Ed25519 signature, OS/version, 2-minute active
+                presence pulse, and quest session metrics).
+              </p>
+              <ul className="mt-2 space-y-1 font-mono text-[8.5px] text-[var(--text-tertiary)]">
+                <li>+ Live quest catalog sync &amp; new quest alerts</li>
+                <li>+ Signed automatic app updates &amp; patch fixes</li>
+                <li>+ Security checks, ban protection &amp; cloud diagnostics</li>
+                <li>+ Support Desk ticket submission &amp; live tracking</li>
+              </ul>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedMode("offline")}
+              className={`w-full rounded-[var(--control-radius)] border p-3 text-left transition-colors ${
+                selectedMode === "offline"
+                  ? "border-[var(--text-primary)] bg-[var(--surface-raised)]"
+                  : "border-[var(--border-subtle)] bg-[var(--surface-sunken)] hover:border-[var(--border-strong)]"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--text-primary)]">
+                  <WifiOff className="h-3.5 w-3.5" />
+                  <span>Offline Mode</span>
+                </div>
+                <span className="font-mono text-[8px] uppercase tracking-wider text-[var(--text-tertiary)]">
+                  Local-only variant
+                </span>
+              </div>
+              <p className="mt-1.5 text-[9.5px] leading-relaxed text-[var(--text-secondary)]">
+                Runs strictly on your device with zero outbound connections to LunarQuest servers.
+                Local quest emulation, custom games, LARP Studio, and local history stay available.
+              </p>
+              <ul className="mt-2 space-y-1 font-mono text-[8.5px] text-[var(--text-tertiary)]">
+                <li>− Disables telemetry, presence heartbeats &amp; security sync</li>
+                <li>− Disables live quest catalog sync &amp; remote config</li>
+                <li>− Disables automatic updates &amp; Support Desk tickets</li>
+              </ul>
+            </button>
+          </div>
+        </div>
+      ),
+    },
   ];
 
   const isFirstStep = currentStep === 0;
@@ -220,7 +297,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const StepIcon = steps[currentStep].icon;
 
   const handleNext = async () => {
-    if (!agreeTosRisk || !agreeEula || !agreePrivacy || !agreeAge || !agreeDisclaimer) return;
+    if (!canProceed) return;
+    if (!isLastStep) {
+      setCurrentStep((step) => step + 1);
+      return;
+    }
+
+    setConnectionMode(selectedMode, true);
+    if (selectedMode === "online") {
+      void sendTelemetryHeartbeat();
+    }
 
     const acceptedAt = new Date().toISOString();
     localStorage.setItem("lunarquest_eula_accepted_v1", "true");
@@ -237,7 +323,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       .then((current) => {
         if (current) {
           return invoke("save_app_settings", {
-            settings: { ...(current as Record<string, unknown>), onboardingAccepted: true },
+            settings: {
+              ...(current as Record<string, unknown>),
+              onboardingAccepted: true,
+              connectionMode: selectedMode,
+            },
           });
         }
         return undefined;

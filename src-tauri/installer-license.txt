@@ -164,9 +164,9 @@ TERMS OF SERVICE
 LUNARQUEST TERMS OF SERVICE & USER AGREEMENT
 --------------------------------------------
 
-Last Revised: November 23, 2026
-Effective Date: November 23, 2026
-Applicable Version: LunarQuest v2.0.0 and later
+Last Revised: January 2, 2027
+Effective Date: January 2, 2027
+Applicable Version: LunarQuest v4.0 and later
 
 ------------------------------------------------------------------------
 
@@ -247,7 +247,7 @@ NO GUARANTEE OF ACCOUNT STANDING. Neither The Lunar Org nor Project Lunar guaran
 
 5. PRIVACY, TELEMETRY, AND DATA PROCESSING
 ------------------------------------------
-5.1 Local Execution Standard: The Software is architected as an offline-first, local-workstation desktop application. All process emulation, window attribute management, IPC communications, LARP match progression, and activity structures are orchestrated exclusively within the memory and network stack of User's local machine.
+5.1 Local Execution & Operating Modes (Online Default vs. Offline): All process emulation, window attribute management, IPC communications, LARP match progression, and activity structures execute locally on User's machine. On first launch (and anytime under Settings → General → Connection Mode), User may choose Online Mode (Default)—which maintains an active edge connection while the Software is in use for anonymous security/anti-abuse telemetry, presence heartbeats, quest catalog sync, automatic signed updates, and Support Desk services—or Offline Mode, which disables all outbound edge connections and removes online-only features (live quest sync, remote updates, security sync, and support ticket submission/tracking) while retaining local emulation.
 
 5.2 No Account or Leaderboard: Licensor operates no leaderboard, username registry, machine-handle store, or external sign-in. The Software sends only anonymized device telemetry (a salted device hash and quest health fields) to keep the service operational and abuse-resistant. There is no public profile, ranking, or handle to claim.
 
@@ -349,9 +349,9 @@ PRIVACY POLICY
 LUNARQUEST COMPREHENSIVE PRIVACY POLICY
 ---------------------------------------
 
-Last Revised: November 23, 2026
-Effective Date: November 23, 2026
-Applicable Version: LunarQuest v2.0.0 and later
+Last Revised: January 2, 2027
+Effective Date: January 2, 2027
+Applicable Version: LunarQuest v4.0 and later
 
 ------------------------------------------------------------------------
 
@@ -522,6 +522,11 @@ The admin console shows only anonymized device labels, OS/version, quest health,
 Hardware identifiers are never scanned during normal use. Only after a severe abuse event does the edge issue a signed challenge that computes a one-way hardware hash keyed with the local install secret to enforce a machine ban.
 
 7.7 Administrative Abuse Mitigation: Edge nodes enforce velocity checks and may discard fraudulent submissions. Administrative actions use non-reversible salted device and network hashes, plus a stable hardware hash keyed with the local install secret, and never require a plaintext IP address.
+
+7.8 Online Mode (Default) vs. Offline Mode (Local-Only Variant):
+During first-run onboarding (and at any time in Settings → General → Connection Mode), users may choose between two operating modes:
+- Online Mode (Recommended · Default): Connects to LunarQuest's Cloudflare edge service while the app is open (on launch, every 2 minutes during active use, on window focus/reconnect, and during quest sessions) to transmit anonymous operational, security, and anti-abuse telemetry (salted device identifier hash, Ed25519 request signature, OS category, client version, active presence pulse, and quest session start/completion metrics). Online Mode enables live quest catalog syncing, signed automatic updates and patches, remote runtime configuration, security/ban protection, cloud diagnostics, and Support Desk submission and ticket tracking.
+- Offline Mode (Local-Only): Disables all outbound edge connections, telemetry heartbeats, security/ban checks, remote quest syncing, automatic update checks, runtime config syncing, and Support Desk ticket submission/tracking. Local quest emulation, custom local games, LARP Studio, and local completion history continue to work strictly on your machine without contacting LunarQuest servers. Switching back to Online Mode immediately re-enables online features and telemetry disclosures.
 
 ------------------------------------------------------------------------
 

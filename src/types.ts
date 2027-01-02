@@ -179,6 +179,8 @@ export interface AppSettings {
   releaseChannel?: "stable" | "beta";
   /** Native runner HUD: auto (default), minimal, themed, animated, or frameless card. */
   runnerOverlay?: "auto" | "minimal" | "themed" | "animated" | "card";
+  /** Online mode (default) connects for telemetry, security, quest sync, updates, and support; offline mode is local-only. */
+  connectionMode?: "online" | "offline";
 }
 
 export interface CustomGameRecord {

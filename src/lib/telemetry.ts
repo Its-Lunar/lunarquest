@@ -10,6 +10,7 @@
  */
 
 import { CURRENT_VERSION } from "../data/changelog";
+import { isOfflineMode } from "./connectionMode";
 
 export interface SafeQuestReportPayload {
   avatarBadge?: string;
@@ -257,7 +258,21 @@ function setApprovedUser(next: boolean): void {
  * Uses the lightweight /api/v2/consent or /api/telemetry/check-ban endpoint
  * to immediately lock the client if a hardware challenge is pending or an active ban exists.
  */
+let lastHeartbeatAttemptAt = 0;
+const MIN_FOCUS_HEARTBEAT_GAP_MS = 30_000;
+
+export async function sendPresenceHeartbeatIfDue(force = false): Promise<void> {
+  if (isOfflineMode()) return;
+  const now = Date.now();
+  if (!force && now - lastHeartbeatAttemptAt < MIN_FOCUS_HEARTBEAT_GAP_MS) {
+    return;
+  }
+  lastHeartbeatAttemptAt = now;
+  await sendTelemetryHeartbeat();
+}
+
 export async function checkSecurityBanStatus(): Promise<void> {
+  if (isOfflineMode()) return;
   const deviceId = getDeviceId();
   if (!deviceId) return;
 
@@ -329,6 +344,10 @@ export async function checkSecurityBanStatus(): Promise<void> {
 export async function sendTelemetryHeartbeat(
   apiUrl: string = `${EDGE_API_ORIGIN}/api/v2/consent`
 ): Promise<{ success: boolean; message: string; status?: number }> {
+  if (isOfflineMode()) {
+    return { success: false, message: "Offline mode active — telemetry disabled." };
+  }
+  lastHeartbeatAttemptAt = Date.now();
   const payload = {
     deviceId: getDeviceId(),
     erasureToken: getErasureToken(),
@@ -469,6 +488,7 @@ export function clearQuestSession(gameId: string, launchedAt?: number): void {
 /** Burn the server-side session when a quest is stopped before completion. */
 export async function abandonQuestSession(gameId: string, launchedAt?: number): Promise<void> {
   clearQuestSession(gameId, launchedAt);
+  if (isOfflineMode()) return;
   try {
     const bodyObject = {
       deviceId: getDeviceId(),
@@ -494,6 +514,9 @@ export async function beginQuestSession(payload: {
   durationMinutes?: number;
   launchedAt?: number;
 }): Promise<string> {
+  if (isOfflineMode()) {
+    return "";
+  }
   const key = questSessionKey(payload.gameId, payload.launchedAt);
   const existing = questSessions.get(key);
   if (existing) return existing;
@@ -623,6 +646,9 @@ export async function reportQuestCompletionSafely(
   apiUrl: string = DEFAULT_EDGE_API_URL,
   sessionToken?: string
 ): Promise<{ success: boolean; message: string }> {
+  if (isOfflineMode()) {
+    return { success: false, message: "Offline mode active — completion kept local only." };
+  }
   // Build the exact body we sign. Usernames, handles, and the client-supplied reward are not
   // part of the retired contract; the edge derives the reward from its own catalog.
   const bodyObject = {

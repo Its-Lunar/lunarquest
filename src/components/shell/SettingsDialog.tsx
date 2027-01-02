@@ -31,7 +31,11 @@ import {
   ExternalLink,
   ShieldCheck,
   RefreshCw,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
+import { setConnectionMode, useConnectionMode, type ConnectionMode } from "../../lib/connectionMode";
+import { sendTelemetryHeartbeat } from "../../lib/telemetry";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { listen } from "@tauri-apps/api/event";
 import { useAppVersion } from "../../lib/appVersion";
@@ -270,6 +274,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   onSaveSettings,
   onRefreshUserState,
 }) => {
+  const connectionMode = useConnectionMode();
   const platform = usePlatform();
   const appVersion = useAppVersion();
   const releaseChannel: "stable" | "beta" = settings.releaseChannel === "beta" ? "beta" : "stable";
@@ -977,6 +982,41 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                     {settingsError || "Timer saved locally."}
                   </p>
                 )}
+              </div>
+
+              <div className="space-y-3 border-b border-[var(--border-subtle)] pb-4">
+                <div className="flex items-start gap-3">
+                  {connectionMode === "online" ? (
+                    <Wifi className="mt-0.5 h-4 w-4 text-[var(--text-tertiary)]" />
+                  ) : (
+                    <WifiOff className="mt-0.5 h-4 w-4 text-[var(--text-tertiary)]" />
+                  )}
+                  <div>
+                    <div className="text-[11px] font-medium text-[var(--text-primary)]">
+                      Connection Mode
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-[var(--text-tertiary)]">
+                      Online (default) connects to LunarQuest&apos;s edge while open for anonymous security
+                      telemetry, presence heartbeats, live quest sync, automatic updates, and Support Desk.
+                      Offline removes all outbound LunarQuest connections and runs local emulation only.
+                    </div>
+                  </div>
+                </div>
+                <SegmentedControl<ConnectionMode>
+                  ariaLabel="Connection mode"
+                  value={connectionMode}
+                  onChange={(nextMode) => {
+                    setConnectionMode(nextMode, true);
+                    void persistSettings({ connectionMode: nextMode });
+                    if (nextMode === "online") {
+                      void sendTelemetryHeartbeat();
+                    }
+                  }}
+                  options={[
+                    { value: "online", label: "Online (Default)" },
+                    { value: "offline", label: "Offline (Local-only)" },
+                  ]}
+                />
               </div>
 
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">

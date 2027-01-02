@@ -1,9 +1,9 @@
 #  LUNARQUEST: SAFE DATA COLLECTION & LEGAL TRANSPARENCY CHARTER
 
 **Published and Owned by The Lunar Org (https://github.com/The-Lunar-Org)**  
-**Last Revised:** November 23, 2026  
-**Effective Date:** November 23, 2026  
-**Applicable Version: LunarQuest v2.0.0 and later**  
+**Last Revised:** January 2, 2027  
+**Effective Date:** January 2, 2027  
+**Applicable Version: LunarQuest v4.0 and later**  
 **Infrastructure Host:** Cloudflare Global Edge Network  
 
 ---
@@ -53,7 +53,7 @@ This Charter establishes the strict legal, architectural, and data privacy bound
 
 ## 4. LEGAL BASIS FOR PROCESSING
 
-LunarQuest processes anonymized device telemetry under the legitimate interest of operating a stable, abuse-resistant service (GDPR Article 6(1)(f)). There is no leaderboard opt-in, no username, no machine handle, and no account identity. Legacy clients that send `username`, `leaderboardOptIn`, or `orbsEarned` are accepted for compatibility, and those values are ignored. You may erase your anonymous telemetry row at any time with the self-serve erasure control described in Section 5.1.
+LunarQuest operates in **Online Mode by default**, sending anonymized device telemetry, periodic 2-minute presence heartbeats, focus/reconnect pulses, and quest session metrics while the app is running under the legitimate interest of operating a stable, secure, and abuse-resistant service (GDPR Article 6(1)(f)). Users who prefer zero outbound telemetry may select **Offline Mode** during onboarding or in **Settings → General → Connection Mode**; Offline Mode disables telemetry heartbeats, security/ban checks, remote quest syncing, automatic updates, runtime configuration syncing, and Support Desk submission/tracking while keeping local emulation functional. There is no leaderboard opt-in, no username, no machine handle, and no account identity. Legacy clients that send `username`, `leaderboardOptIn`, or `orbsEarned` are accepted for compatibility, and those values are ignored. You may erase your anonymous telemetry row at any time with the self-serve erasure control described in Section 5.1.
 
 ---
 

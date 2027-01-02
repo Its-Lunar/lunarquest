@@ -10,6 +10,7 @@
 import { useSyncExternalStore } from "react";
 import type { GameEntry } from "../types";
 import { EDGE_API_ORIGIN } from "./telemetry";
+import { isOfflineMode } from "./connectionMode";
 
 export type RuntimeAnnouncementTone = "info" | "warn" | "maintenance";
 
@@ -176,6 +177,7 @@ function cache(config: RuntimeConfig): void {
 }
 
 export async function refreshRuntimeConfig(): Promise<RuntimeConfig> {
+  if (isOfflineMode()) return current;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -201,14 +203,14 @@ export async function refreshRuntimeConfig(): Promise<RuntimeConfig> {
 }
 
 export function startRuntimeConfigSync(): () => void {
-  if (started) return () => undefined;
+  if (started || isOfflineMode()) return () => undefined;
   started = true;
   void refreshRuntimeConfig();
   const interval = window.setInterval(() => {
-    if (document.visibilityState === "visible") void refreshRuntimeConfig();
+    if (!isOfflineMode() && document.visibilityState === "visible") void refreshRuntimeConfig();
   }, REFRESH_MS);
   const onVisible = () => {
-    if (document.visibilityState === "visible") void refreshRuntimeConfig();
+    if (!isOfflineMode() && document.visibilityState === "visible") void refreshRuntimeConfig();
   };
   document.addEventListener("visibilitychange", onVisible);
   return () => {

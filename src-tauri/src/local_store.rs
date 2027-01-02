@@ -17,7 +17,7 @@ pub const USER_STATE_FILE: &str = "user_state.json";
 /// This is intentionally decoupled from `CARGO_PKG_VERSION`: shipping a new app release must never
 /// re-open the onboarding wizard. Bump this only for an explicit, material legal-policy change that
 /// requires renewed consent.
-pub const ONBOARDING_POLICY_VERSION: &str = "2";
+pub const ONBOARDING_POLICY_VERSION: &str = "3";
 
 /// Hard ceilings so a hostile or corrupted file can never exhaust memory.
 const MAX_STATE_BYTES: u64 = 4 * 1024 * 1024;
@@ -74,6 +74,9 @@ pub struct AppSettings {
     pub release_channel: String,
     /// Native runner HUD style: `auto` (default), `minimal`, `themed`, `animated`, or `card`.
     pub runner_overlay: String,
+    /// Connectivity mode: `online` (default — live telemetry, security checks, quest sync,
+    /// updates, support) or `offline` (local-only emulation with online features removed).
+    pub connection_mode: String,
 }
 
 impl Default for AppSettings {
@@ -94,6 +97,7 @@ impl Default for AppSettings {
             onboarding_policy_version: String::new(),
             release_channel: "stable".to_string(),
             runner_overlay: "auto".to_string(),
+            connection_mode: "online".to_string(),
         }
     }
 }
@@ -129,6 +133,12 @@ impl AppSettings {
             "animated" => "animated".to_string(),
             "card" => "card".to_string(),
             _ => "auto".to_string(),
+        };
+
+        // Connection mode defaults to online; only explicit "offline" switches to local-only.
+        self.connection_mode = match self.connection_mode.trim().to_ascii_lowercase().as_str() {
+            "offline" => "offline".to_string(),
+            _ => "online".to_string(),
         };
 
         self.custom_registry_url = match self.custom_registry_url {

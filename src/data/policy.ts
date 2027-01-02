@@ -6,4 +6,4 @@
  * age-eligibility terms. Keep it in sync with `ONBOARDING_POLICY_VERSION` in
  * `src-tauri/src/local_store.rs`.
  */
-export const ONBOARDING_POLICY_VERSION = "2";
+export const ONBOARDING_POLICY_VERSION = "3";

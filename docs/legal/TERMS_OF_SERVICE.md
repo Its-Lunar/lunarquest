@@ -1,8 +1,8 @@
 # LUNARQUEST TERMS OF SERVICE & USER AGREEMENT
 
-**Last Revised: November 23, 2026**  
-**Effective Date: November 23, 2026**  
-**Applicable Version: LunarQuest v2.0.0 and later**
+**Last Revised: January 2, 2027**  
+**Effective Date: January 2, 2027**  
+**Applicable Version: LunarQuest v4.0 and later**
 
 ---
 
@@ -77,7 +77,7 @@ BY CLICKING "ACCEPT", "AGREE", DOWNLOADING, INSTALLING, OR IN ANY MANNER EXECUTI
 ---
 
 ### 5. PRIVACY, TELEMETRY, AND DATA PROCESSING
-**5.1 Local Execution Standard:** The Software is architected as an offline-first, local-workstation desktop application. All process emulation, window attribute management, IPC communications, LARP match progression, and activity structures are orchestrated exclusively within the memory and network stack of User's local machine.
+**5.1 Local Execution & Operating Modes (Online Default vs. Offline):** All process emulation, window attribute management, IPC communications, LARP match progression, and activity structures execute locally on User's machine. On first launch (and anytime under **Settings → General → Connection Mode**), User may choose **Online Mode (Default)**—which maintains an active edge connection while the Software is in use for anonymous security/anti-abuse telemetry, presence heartbeats, quest catalog sync, automatic signed updates, and Support Desk services—or **Offline Mode**, which disables all outbound edge connections and removes online-only features (live quest sync, remote updates, security sync, and support ticket submission/tracking) while retaining local emulation.
 
 **5.2 No Account or Leaderboard:** Licensor operates no leaderboard, username registry, machine-handle store, or external sign-in. The Software sends only anonymized device telemetry (a salted device hash and quest health fields) to keep the service operational and abuse-resistant. There is no public profile, ranking, or handle to claim.
 
