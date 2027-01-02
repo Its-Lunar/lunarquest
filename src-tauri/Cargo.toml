@@ -24,7 +24,7 @@ tauri-plugin-updater = "2.14.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.13", features = ["json"] }
 uuid = { version = "1", features = ["v4"] }
 # Process inspection only. Disabling default features removes disk/network/component/user
 # enumeration (and its WMI/RPC imports) from the Windows binary.
