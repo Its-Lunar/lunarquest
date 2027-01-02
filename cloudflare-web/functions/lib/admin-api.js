@@ -1347,7 +1347,11 @@ export async function handleAdminApi(ctx) {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": 'attachment; filename="lunarquest-users.csv"',
-          "Cache-Control": "no-store",
+          "Cache-Control": "no-store, max-age=0",
+          "X-Content-Type-Options": "nosniff",
+          "X-Frame-Options": "DENY",
+          "Referrer-Policy": "no-referrer",
+          "Cross-Origin-Resource-Policy": "same-origin",
         },
       });
     }
@@ -1861,9 +1865,10 @@ export async function handleAdminApi(ctx) {
         "Content-Type": attachment.mime_type || "application/octet-stream",
         "Content-Length": String(attachment.byte_size || 0),
         "Content-Disposition": `inline; filename="${fileName}"`,
-        "Cache-Control": "private, max-age=300",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "X-Frame-Options": "DENY",
+        "Cache-Control": "no-store, max-age=0",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
         "Cross-Origin-Resource-Policy": "same-origin",
         "Referrer-Policy": "no-referrer",
         "X-Robots-Tag": "noindex, nofollow",

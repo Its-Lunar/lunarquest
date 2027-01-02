@@ -94,6 +94,7 @@ function adminRequest(method, body, extraHeaders = {}) {
 /** Minimal recording D1 double: captures SQL/binds and returns scripted rows. */
 function fakeDb(resolver = () => null) {
   const calls = [];
+  const seenNonces = new Set();
   const db = {
     calls,
     prepare(sql) {
@@ -105,6 +106,12 @@ function fakeDb(resolver = () => null) {
           return statement;
         },
         async first() {
+          if (sql.includes("INSERT INTO request_nonces")) {
+            const key = `${record.binds[0]}:${record.binds[1]}`;
+            if (seenNonces.has(key)) return null;
+            seenNonces.add(key);
+            return { nonce: record.binds[1] };
+          }
           return resolver(sql, record.binds, "first");
         },
         async all() {
@@ -113,6 +120,7 @@ function fakeDb(resolver = () => null) {
           return { results: Array.isArray(value?.results) ? value.results : [] };
         },
         async run() {
+          if (sql.includes("DELETE FROM request_nonces")) return { meta: { changes: 0 } };
           return resolver(sql, record.binds, "run") || { meta: { changes: 1 } };
         },
       };
@@ -1283,11 +1291,13 @@ test("user/delete and eraseMember purge all linked identities, credentials, comp
   assert.equal(tables.quest_completions.size, 1);
   assert.equal(tables.session_tickets.size, 1);
 
-  // Invoke user/delete via publicApi handler
+  // Invoke user/delete via publicApi handler (now requires Ed25519 signature matching v2/erase)
+  const deletePayload = { deviceId: rawDeviceId, erasureToken, clientVersion: "4.1.4" };
+  const deleteRawBody = JSON.stringify(deletePayload);
   const deleteReq = new Request("https://lunarquest.pages.dev/api/user/delete", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ deviceId: rawDeviceId, erasureToken }),
+    headers: { "Content-Type": "application/json", ...(await signedHeaders(deleteRawBody)) },
+    body: deleteRawBody,
   });
 
   const res = await publicApi.handlePublicApi({
@@ -1298,7 +1308,8 @@ test("user/delete and eraseMember purge all linked identities, credentials, comp
     env: ENV,
     origin,
     ipHash: "ip-erase-test",
-    body: { deviceId: rawDeviceId, erasureToken },
+    body: deletePayload,
+    rawBody: deleteRawBody,
   });
 
   assert.equal(res.status, 200);

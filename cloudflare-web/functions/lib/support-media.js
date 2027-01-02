@@ -99,6 +99,10 @@ export function sanitizeAttachmentName(value, mime = "image/webp") {
     .replace(/^\.+/, "")
     .slice(0, 70);
   if (!base) return `screenshot.${extension}`;
+  const stem = base.replace(/\.[^.]+$/, "").toUpperCase();
+  if (/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/.test(stem)) {
+    return `screenshot.${extension}`;
+  }
   if (!/\.[A-Za-z0-9]{1,5}$/.test(base)) base = `${base}.${extension}`;
   return base;
 }
@@ -126,8 +130,8 @@ export function scrubDiagnosticText(value, maxLength = 240) {
     .replace(/\b(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{1,4}\b/gi, "<ip>")
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "<email>")
     // Diagnostic text must never trip the charter credential shield downstream.
-    .replace(/\b(?:password|passwd|token|secret|authorization|api[_-]?key)\s*[=:]\s*["']?[^\s"']+["']?/gi, "<redacted>")
-    .replace(/\b(password|authorization|bearer)\b/gi, "<redacted>")
+    .replace(/\b(?:password|passwd|token|secret|authorization|api[_-]?key|x-api-key|cookie|session[_-]?id|jwt)\s*[=:]\s*["']?[^\s"']+["']?/gi, "<redacted>")
+    .replace(/\b(password|authorization|bearer|cookie|sessionid)\b/gi, "<redacted>")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, maxLength);

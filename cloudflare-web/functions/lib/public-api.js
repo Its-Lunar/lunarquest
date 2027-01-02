@@ -772,6 +772,7 @@ export async function handlePublicApi(ctx) {
     if (!(await checkRateLimit(db, ipHash, "check_ban", 30, 60))) {
       return jsonResponse({ success: false, error: "Too many checks." }, 429, origin);
     }
+    await expireBans(db);
     const payload = ctx.body;
     const deviceId = cleanText(payload?.deviceId, 128);
     const hwidHash = cleanText(payload?.hwidHash, 128);
@@ -811,13 +812,26 @@ export async function handlePublicApi(ctx) {
       return jsonResponse({ ok: false, success: false, error: "No public record found matching that identifier." }, 404, origin);
     }
 
-    // Grief shield: a record that stored an erasure hash can only be purged by presenting the
-    // matching token. Legacy rows without a hash fall back to the device identifier.
-    if (member.erasure_hash) {
-      const provided = erasureToken ? await sha256Hex(`${erasureToken}:${pepper}`) : "";
-      if (!provided || !timingSafeEqual(provided, String(member.erasure_hash))) {
-        return jsonResponse({ ok: false, success: false, error: "Erasure token invalid." }, 403, origin);
-      }
+    // Refuse unsigned or tokenless erasure so legacy user/delete matches v2/erase's auth floor.
+    if (!member.erasure_hash) {
+      return jsonResponse({ ok: false, success: false, error: "Signed erasure required via /api/v2/erase." }, 403, origin);
+    }
+    const provided = erasureToken ? await sha256Hex(`${erasureToken}:${pepper}`) : "";
+    if (!provided || !timingSafeEqual(provided, String(member.erasure_hash))) {
+      return jsonResponse({ ok: false, success: false, error: "Erasure token invalid." }, 403, origin);
+    }
+    const auth = await authorizeSignedRequest({
+      db,
+      request,
+      env,
+      deviceHash,
+      clientVersion: cleanText(payload?.clientVersion, 24) || "unknown",
+      body: payload,
+      rawBody: ctx.rawBody || "",
+      registerKey: false,
+    });
+    if (!auth.ok) {
+      return jsonResponse({ ok: false, success: false, error: auth.error }, auth.status, origin);
     }
 
     await purgeSupportMediaForDevice(db, env, deviceHash);

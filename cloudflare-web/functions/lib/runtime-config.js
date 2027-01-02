@@ -37,7 +37,7 @@ export const DEFAULT_RUNTIME_CONFIG = Object.freeze({
 });
 
 const TONES = new Set(["info", "warn", "maintenance"]);
-const SAFE_HREF = /^(?:\/(?!\/)|https:\/\/lunarquest\.pages\.dev\/|https:\/\/discord\.gg\/|https:\/\/discord\.com\/invite\/)/;
+const ALLOWED_HREF_ORIGINS = new Set(["https://lunarquest.pages.dev", "https://discord.gg"]);
 
 function text(value, maxLength) {
   const cleaned = cleanText(value, maxLength);
@@ -50,10 +50,25 @@ function text(value, maxLength) {
 function href(value) {
   const cleaned = cleanText(value, 300);
   if (!cleaned) return "";
-  if (!SAFE_HREF.test(cleaned) || /[\u0000-\u001f]/.test(cleaned)) {
-    throw new Error("Runtime config href must be a same-site path or an approved HTTPS URL.");
+  if (/[\u0000-\u001f\\]/.test(cleaned)) {
+    throw new Error("Runtime config href contains forbidden characters.");
   }
-  return cleaned;
+  if (cleaned.startsWith("/")) {
+    if (cleaned.startsWith("//") || cleaned.includes("..")) {
+      throw new Error("Runtime config href must be a safe same-site path.");
+    }
+    return cleaned;
+  }
+  try {
+    const parsed = new URL(cleaned);
+    if (ALLOWED_HREF_ORIGINS.has(parsed.origin)) return parsed.toString();
+    if (parsed.origin === "https://discord.com" && parsed.pathname.startsWith("/invite/") && !cleaned.includes("..")) {
+      return parsed.toString();
+    }
+  } catch {
+    // fall through
+  }
+  throw new Error("Runtime config href must be a same-site path or an approved HTTPS URL.");
 }
 
 function bool(value, fallback) {

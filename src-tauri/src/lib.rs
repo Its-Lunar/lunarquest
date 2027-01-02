@@ -1530,7 +1530,12 @@ async fn fetch_discord_detectable_games(handle: AppHandle, force_refresh: Option
 }
 
 #[tauri::command]
-async fn fetch_latest_github_release() -> Result<String, String> {
+async fn fetch_latest_github_release(handle: AppHandle) -> Result<String, String> {
+    if let Ok(dir) = handle.path().app_data_dir() {
+        if local_store::load_settings(&dir).connection_mode == "offline" {
+            return Err("Offline mode active — release checks are disabled.".to_string());
+        }
+    }
     let client = reqwest::Client::builder()
         .user_agent(format!(
             "LunarQuest-Desktop-App/{} ({})",
@@ -1610,7 +1615,12 @@ async fn fetch_active_quests(
 /// Discord app icon hashes are short alphanumeric tokens. Validation lives in
 /// `active_quests::is_icon_hash` so every icon URL is built through one hardened path.
 #[tauri::command]
-async fn fetch_game_icon_from_discord(app_id: String) -> Result<String, String> {
+async fn fetch_game_icon_from_discord(handle: AppHandle, app_id: String) -> Result<String, String> {
+    if let Ok(dir) = handle.path().app_data_dir() {
+        if local_store::load_settings(&dir).connection_mode == "offline" {
+            return Err("Offline mode active — icon lookup is disabled.".to_string());
+        }
+    }
     let clean_id = app_id.trim();
     if !is_snowflake(clean_id) {
         return Err(
@@ -2177,6 +2187,7 @@ fn check_discord_desktop(state: tauri::State<'_, RuntimeState>) -> Result<bool, 
 
 #[tauri::command]
 async fn start_ipc_fallback(
+    handle: AppHandle,
     app_id: String,
     game_name: String,
     duration_seconds: Option<u32>,
@@ -2184,6 +2195,9 @@ async fn start_ipc_fallback(
     large_image_text: Option<String>,
     socket_slot: Option<u32>,
 ) -> Result<IpcFallbackRecord, String> {
+    if check_hardware_ban(handle).unwrap_or(true) {
+        return Err("Hardware ban active. Machine access suspended.".to_string());
+    }
     let app_id = discord_ipc::sanitize_client_id(&app_id)?;
     let game_name = sanitize_arg(&game_name, MAX_TEXT_FIELD);
     if game_name.trim().is_empty() {

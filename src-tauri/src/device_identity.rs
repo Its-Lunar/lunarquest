@@ -105,30 +105,40 @@ fn load_or_create_signing_key(app_data_dir: &Path) -> Result<SigningKey, String>
     crate::secure_fs::set_private_dir_permissions(app_data_dir);
     let path = key_path(app_data_dir);
 
-    // 1. Check OS vault first
+    // 1. Check OS vault first — never mirror the seed back to plaintext disk when vault succeeds.
     if let Some(vault_val) = read_vault_secret(VAULT_KEY_ED25519) {
         if let Some(secret) = hex_decode_32(&vault_val) {
-            // Ensure local key file is kept in sync
-            let _ = write_private_key(&path, &secret);
+            if path.exists() {
+                let _ = fs::remove_file(&path);
+            }
             return Ok(SigningKey::from_bytes(&secret));
         }
     }
 
-    // 2. Check local 0o600 key file
+    // 2. Check local 0o600 key file fallback (e.g. headless Linux or non-persistent keyring).
     if let Ok(contents) = fs::read_to_string(&path) {
         if let Some(secret) = hex_decode_32(&contents) {
             tighten_key_permissions(&path);
-            // Save to OS vault for future reinstall recovery
-            let _ = write_vault_secret(VAULT_KEY_ED25519, &hex_encode(&secret));
+            let encoded = hex_encode(&secret);
+            if write_vault_secret(VAULT_KEY_ED25519, &encoded).is_ok()
+                && read_vault_secret(VAULT_KEY_ED25519).as_deref() == Some(encoded.as_str())
+            {
+                let _ = fs::remove_file(&path);
+            }
             return Ok(SigningKey::from_bytes(&secret));
         }
     }
 
-    // 3. Generate fresh identity (never completed a signed handshake)
+    // 3. Generate fresh identity: prefer OS vault when read-after-write verifies; otherwise
+    // fall back to the 0o600 disk file so identity never silently rotates.
     let signing_key = SigningKey::generate(&mut OsRng);
     let secret = signing_key.to_bytes();
-    write_private_key(&path, &secret)?;
-    let _ = write_vault_secret(VAULT_KEY_ED25519, &hex_encode(&secret));
+    let encoded = hex_encode(&secret);
+    let vault_verified = write_vault_secret(VAULT_KEY_ED25519, &encoded).is_ok()
+        && read_vault_secret(VAULT_KEY_ED25519).as_deref() == Some(encoded.as_str());
+    if !vault_verified {
+        write_private_key(&path, &secret)?;
+    }
     Ok(signing_key)
 }
 

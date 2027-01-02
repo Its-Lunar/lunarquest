@@ -152,7 +152,7 @@ export async function restoreProfileIfClean(db, memberId, deviceHash, networkHas
 async function autoShadowban(db, { memberId, deviceHash, networkHash, reason }) {
   await insertBan(db, { memberId, deviceHash, networkHash, mode: "SHADOW", reason: `auto-shield: ${reason}`, createdBy: "auto-shield" });
   if (memberId) {
-    await setModerationStatus(db, memberId, "banned", "auto-shield");
+    await setModerationStatus(db, memberId, "quarantined", "auto-shield");
   }
 }
 
@@ -260,8 +260,13 @@ export async function cleanupStaleRows(db, { now = nowMs() } = {}) {
           `DELETE FROM device_keys
             WHERE device_hash IN (
               SELECT m.device_hash FROM members m
-              WHERE m.created_at <> '' AND m.created_at < ?
+              WHERE COALESCE(NULLIF(m.last_active_at, ''), m.created_at) <> ''
+                AND COALESCE(NULLIF(m.last_active_at, ''), m.created_at) < ?
+                AND m.status = 'active'
                 AND NOT EXISTS (SELECT 1 FROM events e WHERE e.member_id = m.id)
+                AND NOT EXISTS (SELECT 1 FROM bans b WHERE b.member_id = m.id AND b.active = 1)
+                AND NOT EXISTS (SELECT 1 FROM telemetry t WHERE t.member_id = m.id AND (t.flagged = 1 OR t.hwid_challenge_pending = 1))
+                AND NOT EXISTS (SELECT 1 FROM device_labels dl WHERE dl.member_id = m.id)
             )`
         )
         .bind(staleCutoff),
@@ -270,9 +275,14 @@ export async function cleanupStaleRows(db, { now = nowMs() } = {}) {
           `DELETE FROM telemetry
             WHERE member_id IN (
               SELECT m.id FROM members m
-              WHERE m.created_at <> '' AND m.created_at < ?
+              WHERE COALESCE(NULLIF(m.last_active_at, ''), m.created_at) <> ''
+                AND COALESCE(NULLIF(m.last_active_at, ''), m.created_at) < ?
+                AND m.status = 'active'
                 AND NOT EXISTS (SELECT 1 FROM events e WHERE e.member_id = m.id)
-            )`
+                AND NOT EXISTS (SELECT 1 FROM bans b WHERE b.member_id = m.id AND b.active = 1)
+                AND NOT EXISTS (SELECT 1 FROM device_labels dl WHERE dl.member_id = m.id)
+            )
+            AND flagged = 0 AND hwid_challenge_pending = 0`
         )
         .bind(staleCutoff),
       db
@@ -280,16 +290,26 @@ export async function cleanupStaleRows(db, { now = nowMs() } = {}) {
           `DELETE FROM member_stats
             WHERE member_id IN (
               SELECT m.id FROM members m
-              WHERE m.created_at <> '' AND m.created_at < ?
+              WHERE COALESCE(NULLIF(m.last_active_at, ''), m.created_at) <> ''
+                AND COALESCE(NULLIF(m.last_active_at, ''), m.created_at) < ?
+                AND m.status = 'active'
                 AND NOT EXISTS (SELECT 1 FROM events e WHERE e.member_id = m.id)
+                AND NOT EXISTS (SELECT 1 FROM bans b WHERE b.member_id = m.id AND b.active = 1)
+                AND NOT EXISTS (SELECT 1 FROM telemetry t WHERE t.member_id = m.id AND (t.flagged = 1 OR t.hwid_challenge_pending = 1))
+                AND NOT EXISTS (SELECT 1 FROM device_labels dl WHERE dl.member_id = m.id)
             )`
         )
         .bind(staleCutoff),
       db
         .prepare(
           `DELETE FROM members
-            WHERE created_at <> '' AND created_at < ?
-              AND NOT EXISTS (SELECT 1 FROM events e WHERE e.member_id = members.id)`
+            WHERE COALESCE(NULLIF(last_active_at, ''), created_at) <> ''
+              AND COALESCE(NULLIF(last_active_at, ''), created_at) < ?
+              AND status = 'active'
+              AND NOT EXISTS (SELECT 1 FROM events e WHERE e.member_id = members.id)
+              AND NOT EXISTS (SELECT 1 FROM bans b WHERE b.member_id = members.id AND b.active = 1)
+              AND NOT EXISTS (SELECT 1 FROM telemetry t WHERE t.member_id = members.id AND (t.flagged = 1 OR t.hwid_challenge_pending = 1))
+              AND NOT EXISTS (SELECT 1 FROM device_labels dl WHERE dl.member_id = members.id)`
         )
         .bind(staleCutoff),
     ]);

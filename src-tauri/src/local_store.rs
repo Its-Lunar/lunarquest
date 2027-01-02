@@ -363,23 +363,37 @@ pub fn user_state_path(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join(USER_STATE_FILE)
 }
 
+static SETTINGS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn load_settings(app_data_dir: &Path) -> AppSettings {
-    let mut settings = read_json::<AppSettings>(&settings_path(app_data_dir))
-        .normalize()
-        .unwrap_or_default();
+    let _guard = SETTINGS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let raw = read_json::<AppSettings>(&settings_path(app_data_dir));
+    let mut settings = match raw.clone().normalize() {
+        Ok(normalized) => normalized,
+        Err(_) => {
+            // Preserve privacy/connection settings if only custom_registry_url failed validation.
+            let mut repaired = raw;
+            repaired.custom_registry_url = None;
+            repaired.normalize().unwrap_or_default()
+        }
+    };
 
     // Auto-restore the anonymous device identifiers from the OS vault after a reinstall.
     let mut restored = false;
     if settings.device_id.is_none() {
         if let Some(val) = crate::device_identity::read_vault_secret(crate::device_identity::VAULT_KEY_DEVICE_ID) {
-            settings.device_id = Some(val);
-            restored = true;
+            if !val.trim().is_empty() {
+                settings.device_id = Some(val);
+                restored = true;
+            }
         }
     }
     if settings.erasure_token.is_none() {
         if let Some(val) = crate::device_identity::read_vault_secret(crate::device_identity::VAULT_KEY_ERASURE) {
-            settings.erasure_token = Some(val);
-            restored = true;
+            if !val.trim().is_empty() {
+                settings.erasure_token = Some(val);
+                restored = true;
+            }
         }
     }
 
@@ -391,18 +405,23 @@ pub fn load_settings(app_data_dir: &Path) -> AppSettings {
 }
 
 pub fn save_settings(app_data_dir: &Path, settings: AppSettings) -> Result<AppSettings, String> {
+    let _guard = SETTINGS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let normalized = settings.normalize()?;
     std::fs::create_dir_all(app_data_dir)
         .map_err(|error| format!("Failed to create app data directory: {}", error))?;
     crate::secure_fs::set_private_dir_permissions(app_data_dir);
     write_json(&settings_path(app_data_dir), &normalized)?;
 
-    // Persist anonymous device identifiers into the OS vault.
+    // Persist non-empty anonymous device identifiers into the OS vault.
     if let Some(ref dev_id) = normalized.device_id {
-        let _ = crate::device_identity::write_vault_secret(crate::device_identity::VAULT_KEY_DEVICE_ID, dev_id);
+        if !dev_id.trim().is_empty() {
+            let _ = crate::device_identity::write_vault_secret(crate::device_identity::VAULT_KEY_DEVICE_ID, dev_id);
+        }
     }
     if let Some(ref tok) = normalized.erasure_token {
-        let _ = crate::device_identity::write_vault_secret(crate::device_identity::VAULT_KEY_ERASURE, tok);
+        if !tok.trim().is_empty() {
+            let _ = crate::device_identity::write_vault_secret(crate::device_identity::VAULT_KEY_ERASURE, tok);
+        }
     }
 
     Ok(normalized)

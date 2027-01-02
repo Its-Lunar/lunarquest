@@ -75,10 +75,25 @@ function string(value: unknown, max: number): string {
   return typeof value === "string" ? value.replace(/[\u0000-\u001f]/g, "").slice(0, max) : "";
 }
 
+const ALLOWED_HREF_ORIGINS = new Set(["https://lunarquest.pages.dev", "https://discord.gg"]);
+
 function safeHref(value: unknown): string {
   const raw = string(value, 300).trim();
-  if (!raw || !SAFE_HREF.test(raw)) return "";
-  return raw;
+  if (!raw || /[\u0000-\u001f\\]/.test(raw)) return "";
+  if (raw.startsWith("/")) {
+    if (raw.startsWith("//") || raw.includes("..")) return "";
+    return raw;
+  }
+  try {
+    const parsed = new URL(raw);
+    if (ALLOWED_HREF_ORIGINS.has(parsed.origin)) return parsed.toString();
+    if (parsed.origin === "https://discord.com" && parsed.pathname.startsWith("/invite/") && !raw.includes("..")) {
+      return parsed.toString();
+    }
+  } catch {
+    return "";
+  }
+  return "";
 }
 
 function normalizeOverride(raw: unknown): RuntimeCatalogOverride | null {

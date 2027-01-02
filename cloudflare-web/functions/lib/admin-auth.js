@@ -378,14 +378,19 @@ export async function handleAdminAuth(ctx) {
     const session = await verifyAdminSessionForRequest(readAdminCookie(request, "session"), env, request, db);
     if (session?.nonce) {
       await db.prepare("UPDATE admin_sessions SET revoked = 1 WHERE id = ?").bind(session.nonce).run();
+      await recordAudit(db, request, {
+        action: "admin.logout",
+        target: "admin",
+        detail: "session revoked",
+        ipHash: ctx.ipHash,
+      });
     }
-    await recordAudit(db, request, {
-      action: "admin.logout",
-      target: "admin",
-      detail: "session revoked",
-      ipHash: ctx.ipHash,
+    const logoutHeaders = new Headers({
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store, max-age=0",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
     });
-    const logoutHeaders = new Headers({ "Content-Type": "application/json" });
     logoutHeaders.append("Set-Cookie", sessionCookie("", 0));
     logoutHeaders.append("Set-Cookie", csrfCookie("", 0));
     return new Response(JSON.stringify({ success: true }), { status: 200, headers: logoutHeaders });
@@ -414,9 +419,19 @@ export async function handleAdminAuth(ctx) {
       });
     }
     await db.prepare("UPDATE admin_sessions SET revoked = 1").run();
-    await db.prepare("UPDATE admin_session_state SET epoch = epoch + 1, updated_at = ? WHERE id = 1").bind(nowIso()).run();
+    await db
+      .prepare(
+        "INSERT INTO admin_session_state (id, epoch, updated_at) VALUES (1, 2, ?) ON CONFLICT(id) DO UPDATE SET epoch = epoch + 1, updated_at = excluded.updated_at"
+      )
+      .bind(nowIso())
+      .run();
     await recordAudit(db, request, { action: "session.revoke_all", target: "all sessions", detail: "panic revoke", ipHash: ctx.ipHash });
-    const revokeHeaders = new Headers({ "Content-Type": "application/json" });
+    const revokeHeaders = new Headers({
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store, max-age=0",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+    });
     revokeHeaders.append("Set-Cookie", sessionCookie("", 0));
     revokeHeaders.append("Set-Cookie", csrfCookie("", 0));
     return new Response(JSON.stringify({ success: true }), { status: 200, headers: revokeHeaders });

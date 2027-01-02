@@ -677,6 +677,10 @@ async function sessionStart(db, body, request, env, origin, rawBody = "") {
 
 /** Explicitly release an open session when a quest is stopped before completion. */
 async function sessionAbandon(db, body, request, env, origin, rawBody = "") {
+  const ipHash = await hashClientIp(request, env);
+  if (!(await checkWeightedLimit(db, ipHash, "v2_session_abandon", 1, 20, 3600))) {
+    return jsonResponse({ success: false, error: "Rate limit exceeded." }, 429, origin);
+  }
   const payload = body;
   if (!payload) return jsonResponse({ success: false, error: "Invalid request body." }, 400, origin);
   const deviceId = cleanText(payload.deviceId, 128);
@@ -878,6 +882,10 @@ async function recoverIdentity(db, body, request, env, origin, rawBody = "") {
 }
 
 async function erase(db, body, request, env, origin, rawBody = "") {
+  const ipHash = await hashClientIp(request, env);
+  if (!(await checkWeightedLimit(db, ipHash, "v2_erase", 1, 5, 3600))) {
+    return jsonResponse({ success: false, error: "Too many erasure attempts. Try again later." }, 429, origin);
+  }
   const payload = body;
   if (!payload) return jsonResponse({ success: false, error: "Invalid request body." }, 400, origin);
   const deviceId = cleanText(payload.deviceId, 128);

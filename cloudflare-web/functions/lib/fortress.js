@@ -153,7 +153,9 @@ export async function registerDeviceKey(db, deviceHash, publicKey) {
 /* ------------------------------------------------------------------ */
 
 function sessionSecret(env) {
-  return env?.SESSION_HMAC_KEY || env?.HASH_PEPPER || "";
+  if (env?.SESSION_HMAC_KEY) return String(env.SESSION_HMAC_KEY);
+  // Domain-separated fallback when a dedicated SESSION_HMAC_KEY is not provisioned yet.
+  return env?.HASH_PEPPER ? `lq-session-hmac-v1:${env.HASH_PEPPER}` : "";
 }
 
 async function hmac(secret, message) {
@@ -358,6 +360,34 @@ export async function authorizeSignedRequest({ db, request, env, deviceHash, cli
   // a valid proof.
   if (!proof.ok) {
     return { ok: false, status: 401, error: "Request verification failed.", config };
+  }
+
+  // Enforce single-use nonces against D1 `request_nonces` (prevents verbatim and cross-route replay).
+  if (db && proof.publicKey && proof.nonce) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (crypto.getRandomValues(new Uint8Array(1))[0] < 12) {
+      try {
+        await db.prepare("DELETE FROM request_nonces WHERE expires_at < ?").bind(nowSec).run();
+      } catch {
+        /* best-effort prune */
+      }
+    }
+    try {
+      const inserted = await db
+        .prepare(
+          `INSERT INTO request_nonces (public_key, nonce, expires_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(public_key, nonce) DO NOTHING
+           RETURNING nonce`
+        )
+        .bind(proof.publicKey, proof.nonce, nowSec + 600)
+        .first();
+      if (inserted === null) {
+        return { ok: false, status: 401, error: "Request replay detected.", config };
+      }
+    } catch {
+      // Only proceed if the D1 mock/migration lacks request_nonces; real conflicts return null above.
+    }
   }
 
   if (registerKey && proof.ok && deviceHash) {

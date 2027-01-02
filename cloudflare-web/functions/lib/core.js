@@ -351,6 +351,10 @@ export const SIGNATURE_HEADERS = [
   "x-lq-signature",
 ];
 
+export function canonicalSignatureMessageV2(method, path, timestamp, nonce, bodySha256) {
+  return `lq2\n${String(method || "POST").toUpperCase()}\n${String(path || "/")}\n${timestamp}\n${nonce}\n${bodySha256}`;
+}
+
 /**
  * Evaluate the optional Ed25519 proof carried in `X-LQ-*` headers.
  *
@@ -377,10 +381,22 @@ export async function evaluateSignatureHeaders(request, bodySha256, registeredKe
     return { present: true, ok: false, reason: "clock" };
   }
   const keyMismatch = Boolean(registeredKey && registeredKey.toLowerCase() !== publicKey.toLowerCase());
-  const message = canonicalSignatureMessage(timestampRaw, nonce, bodySha256);
+  const version = (request.headers.get("x-lq-sig-ver") || "lq1").trim().toLowerCase();
+  let message;
+  if (version === "lq2") {
+    let reqPath = "/";
+    try {
+      reqPath = new URL(request.url).pathname;
+    } catch {
+      reqPath = "/";
+    }
+    message = canonicalSignatureMessageV2(request.method, reqPath, timestampRaw, nonce, bodySha256);
+  } else {
+    message = canonicalSignatureMessage(timestampRaw, nonce, bodySha256);
+  }
   const valid = await verifyEd25519(publicKey, message, signature);
   if (!valid) return { present: true, ok: false, reason: "signature" };
-  return { present: true, ok: true, publicKey: publicKey.toLowerCase(), timestamp, nonce, keyMismatch };
+  return { present: true, ok: true, publicKey: publicKey.toLowerCase(), timestamp, nonce, version, keyMismatch };
 }
 
 /** Harmless token used to advertise enforcement without leaking risk internals. */
@@ -485,13 +501,28 @@ export function isStrictSameOriginRequest(request, url) {
 /* Payload shield                                                      */
 /* ------------------------------------------------------------------ */
 
+const MAX_JSON_NODES = 10_000;
+
 export function jsonTooDeep(value) {
   const stack = [[value, 0]];
+  let visited = 0;
   while (stack.length) {
     const [node, depth] = stack.pop();
     if (depth > MAX_JSON_DEPTH) return true;
+    visited += 1;
+    if (visited > MAX_JSON_NODES) return true;
     if (node && typeof node === "object") {
-      for (const key of Object.keys(node)) stack.push([node[key], depth + 1]);
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i += 1) {
+          stack.push([node[i], depth + 1]);
+          if (stack.length > MAX_JSON_NODES) return true;
+        }
+      } else {
+        for (const key of Object.keys(node)) {
+          stack.push([node[key], depth + 1]);
+          if (stack.length > MAX_JSON_NODES) return true;
+        }
+      }
     }
   }
   return false;
@@ -499,12 +530,23 @@ export function jsonTooDeep(value) {
 
 export function jsonHasForbiddenKey(value) {
   const stack = [value];
+  let visited = 0;
   while (stack.length) {
     const node = stack.pop();
     if (!node || typeof node !== "object") continue;
-    for (const key of Object.keys(node)) {
-      if (FORBIDDEN_KEYS.has(key)) return true;
-      stack.push(node[key]);
+    visited += 1;
+    if (visited > MAX_JSON_NODES) return true;
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i += 1) {
+        stack.push(node[i]);
+        if (stack.length > MAX_JSON_NODES) return true;
+      }
+    } else {
+      for (const key of Object.keys(node)) {
+        if (FORBIDDEN_KEYS.has(key)) return true;
+        stack.push(node[key]);
+        if (stack.length > MAX_JSON_NODES) return true;
+      }
     }
   }
   return false;

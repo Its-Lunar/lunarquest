@@ -69,7 +69,7 @@ export async function getLeaderboardStatus(db) {
     const row = await db.prepare("SELECT value FROM system_state WHERE key = ?").bind("leaderboard_status").first();
     return row?.value === "in_build" ? "in_build" : "live";
   } catch {
-    return "live";
+    return "in_build";
   }
 }
 

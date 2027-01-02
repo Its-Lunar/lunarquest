@@ -80,6 +80,7 @@ export async function verifyTurnstile(secret, token, remoteIp) {
     const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
       method: "POST",
       body: form,
+      signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) return false;
     const result = await response.json();
